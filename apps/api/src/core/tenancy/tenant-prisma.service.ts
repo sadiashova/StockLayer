@@ -1,0 +1,41 @@
+import { Injectable } from '@nestjs/common';
+import { RequestContext } from '../context/request-context.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { scopeArgs } from './scope-args.js';
+
+function buildTenantClient(prisma: PrismaService) {
+  return prisma.$extends({
+    name: 'tenant-scope',
+    query: {
+      $allModels: {
+        $allOperations({ model, operation, args, query }) {
+          // The organization comes ONLY from the verified session (rule 1).
+          const organizationId = RequestContext.auth()?.organizationId;
+          return query(scopeArgs(model, operation, args as Record<string, unknown>, organizationId) as typeof args);
+        },
+      },
+    },
+  });
+}
+
+export type TenantClient = ReturnType<typeof buildTenantClient>;
+
+/**
+ * THE way feature code reads and writes tenant data (rule 2).
+ *
+ *   constructor(private readonly tenant: TenantPrismaService) {}
+ *   this.tenant.db.user.findMany()            // only the logged-in organization's users
+ *   this.tenant.db.user.findUnique({ where: { id } })   // null if the id belongs to another tenant
+ *   this.tenant.db.$transaction(async (tx) => { ... })  // tx is scoped too
+ *
+ * Do not inject PrismaService in feature code; it is for platform internals
+ * (sessions, login, Super Admin) only.
+ */
+@Injectable()
+export class TenantPrismaService {
+  readonly db: TenantClient;
+
+  constructor(prisma: PrismaService) {
+    this.db = buildTenantClient(prisma);
+  }
+}

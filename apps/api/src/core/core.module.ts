@@ -3,6 +3,9 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AuditService } from './audit/audit.service.js';
 import { AccessGuard, AuthGuard, CsrfGuard, ReadOnlyGuard } from './auth/guards.js';
 import { SessionService } from './auth/session.service.js';
+import { UserTokenService } from './auth/user-token.service.js';
+import { DevMailerService } from './mail/dev-mailer.service.js';
+import { TenantPrismaService } from './tenancy/tenant-prisma.service.js';
 import { AllExceptionsFilter } from './errors/all-exceptions.filter.js';
 
 /**
@@ -15,12 +18,15 @@ import { AllExceptionsFilter } from './errors/all-exceptions.filter.js';
   providers: [
     SessionService,
     AuditService,
+    TenantPrismaService,
+    UserTokenService,
+    DevMailerService,
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_GUARD, useClass: ReadOnlyGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
-  exports: [SessionService, AuditService],
+  exports: [SessionService, AuditService, TenantPrismaService, UserTokenService, DevMailerService],
 })
 export class CoreModule {}

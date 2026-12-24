@@ -1,7 +1,10 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
-import { loginSchema, registerSchema, type LoginInput, type MeResponse, type RegisterInput } from '@stocklayer/shared';
+import {
+  acceptInviteSchema, loginSchema, registerSchema,
+  type AcceptInviteInput, type LoginInput, type MeResponse, type RegisterInput,
+} from '@stocklayer/shared';
 import { AllowWhenReadOnly, Authenticated, CurrentAuth, Public } from '../../../core/auth/access.decorators.js';
 import { clearSessionCookie, CSRF_COOKIE, SESSION_COOKIE, setCsrfCookie, setSessionCookie } from '../../../core/auth/cookies.js';
 import { SessionService } from '../../../core/auth/session.service.js';
@@ -56,6 +59,18 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<MeResponse> {
     const { token } = await this.auth.login(body, clientMeta());
+    return this.startSession(token, res);
+  }
+
+  @Post('accept-invite')
+  @Public()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Accept an invitation: set a password with the one-time link token and log in' })
+  async acceptInvite(
+    @Body(new ZodValidationPipe(acceptInviteSchema)) body: AcceptInviteInput,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<MeResponse> {
+    const { token } = await this.auth.acceptInvite(body, clientMeta());
     return this.startSession(token, res);
   }
 

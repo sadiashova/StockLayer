@@ -1,9 +1,10 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import type { LoginInput, MeResponse, RegisterInput } from '@stocklayer/shared';
+import type { AcceptInviteInput, LoginInput, MeResponse, RegisterInput } from '@stocklayer/shared';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { getDummyHash, hashPassword, verifyPassword } from '../../../core/auth/password.js';
 import { SessionService } from '../../../core/auth/session.service.js';
+import { UserTokenService } from '../../../core/auth/user-token.service.js';
 import { sha256 } from '../../../core/auth/tokens.js';
 import type { AuthContext } from '../../../core/context/request-context.js';
 import { AppError, Errors } from '../../../core/errors/app-error.js';
@@ -36,6 +37,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionService,
     private readonly audit: AuditService,
+    private readonly tokens: UserTokenService,
   ) {}
 
   /** Onboarding: creates the organization, its roles, the Owner and a trial, then logs the Owner in. */
@@ -167,6 +169,39 @@ export class AuthService {
     });
     const token = await this.sessions.create(user.id, meta);
     return { token };
+  }
+
+  /**
+   * An invited user opens the link, chooses a password and is logged in.
+   * The link works once; it proves the email address, so it is marked verified.
+   */
+  async acceptInvite(input: AcceptInviteInput, meta: ClientMeta): Promise<{ token: string }> {
+    const accepted = await this.prisma.$transaction(async (tx) => {
+      const id = await this.tokens.consume(input.token, 'INVITE', tx);
+      if (!id) return null;
+      const user = await tx.user.findUnique({ where: { id } });
+      if (!user || user.status !== 'INVITED') return null;
+      await tx.user.update({
+        where: { id },
+        data: { passwordHash: await hashPassword(input.password), status: 'ACTIVE', emailVerifiedAt: new Date() },
+      });
+      return { userId: id, organizationId: user.organizationId };
+    });
+    if (!accepted) {
+      throw new AppError(
+        HttpStatus.BAD_REQUEST,
+        'TOKEN_INVALID',
+        'This invitation link is invalid, already used or expired. Ask your administrator to send a new one.',
+      );
+    }
+    await this.audit.log({
+      action: 'user.invite.accept',
+      entityType: 'User',
+      entityId: accepted.userId,
+      actorUserId: accepted.userId,
+      organizationId: accepted.organizationId,
+    });
+    return { token: await this.sessions.create(accepted.userId, meta) };
   }
 
   /** Revokes the session that belongs to this cookie token (if any). */

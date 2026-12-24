@@ -9,9 +9,9 @@ a manual check of the running app, and a local commit. Results below are copied 
 |---|---|
 | 0 Setup | Done (commit on `main`) |
 | 1 Database and seed | Done |
-| 2 Onboarding and login | In progress |
-| 3 Tenant isolation and RBAC | Not started |
-| 4 Audit log and plan limits | Not started |
+| 2 Onboarding and login | Done |
+| 3 Tenant isolation and RBAC | Done |
+| 4 Audit log and plan limits | In progress |
 | 5 Shared UI and dashboard | Not started |
 | 6 Remaining features | Not started |
 | 7 Testing and QA report | Not started |
@@ -74,3 +74,41 @@ a manual check of the running app, and a local commit. Results below are copied 
 - Problems met and fixed: Playwright could not find "Password" by exact label because the required "*" is
   inside the label (tests now use the accessible name); ESLint was scanning the browser-test build folder (now ignored).
 - Not done in this phase: forgot-password page (Phase 6; the link exists), full dashboard (Phase 5).
+
+## Phase 3: Tenant isolation and RBAC
+
+**Plan**
+- `TenantPrismaService` (`src/core/tenancy`): a Prisma client extension that adds
+  `organizationId = <session organization>` to EVERY query on tenant-owned models (where for reads/updates/deletes,
+  data for creates), strips `organizationId` from update data, refuses to run without a tenant context, and
+  refuses platform-only models (Session, UserToken, LoginAttempt, RolePermission). The rewriting is a pure
+  function (`scopeArgs`) so every branch can be unit-tested.
+- Registry of tenant models + a unit test that reads all `*.prisma` files and fails if a model with
+  `organizationId` is missing from the registry (protects teammates' models too).
+- Endpoints: organization + settings (GET/PATCH), users (list with search/filter/sort/pagination, get, create with
+  password, invite, update name, change role, activate/deactivate, cancel invitation), accept invite,
+  roles + permission matrix.
+- Role rules (pure functions): no role above your own rank or with permissions you do not have, no changes to
+  users who outrank you, no changes to your own role/status, always at least one active Owner (checked inside a
+  transaction that locks the organization row).
+- Dev mailer: prints invite links in the API console (and keeps them in memory for tests).
+- Web: users page (data table, invite/create dialog, role change, activate/deactivate with confirmation),
+  roles matrix, organization settings, accept-invite page.
+- Tests: unit (scopeArgs, role rules, schema scan), e2e tenant isolation (Tenant A reads, lists, updates and
+  deletes Tenant B's data: all fail with 404 and B's data is unchanged), RBAC allowed/denied paths, browser checks.
+
+**Result (2026-12-25)**: Done.
+- Built: tenant-scoped client + registry + schema-scan test; organization settings, users (list/search/filter/sort/
+  pagination, get, add by invite or password, rename, change role, activate/deactivate, resend/cancel invitation),
+  accept-invite, roles + permission matrix; role rules incl. race-safe last-Owner protection; dev mailer;
+  shared UI (DataTable, Dialog, ConfirmDialog, Empty/Error/Loading states, useApi); pages /users, /roles,
+  /settings, /accept-invite.
+- Real test results (`check.sh` with BROWSER=1): typecheck 0 errors, lint 0 errors / 0 warnings,
+  unit **120/120** (10 files), API e2e **58/58** (5 files), browser **13/13** (Chromium desktop + Pixel 7).
+- Cross-tenant e2e (`test/tenancy.e2e-spec.ts`): read, list, search, update (name/role/status), delete,
+  resend, settings update, foreign role id on create/update: all denied (404 or "role not found"),
+  B's rows unchanged; also checked directly on the data layer and inside a transaction.
+- App started by Playwright (API :4100 + web :3100 on `stocklayer_test`), screens checked by the browser tests,
+  servers stopped by Playwright afterwards.
+- Not done / known limits: no custom roles (optional item, Phase 6 plan only); the tenant extension does not
+  scope nested writes or raw SQL (rules D28, D29 explain how code avoids them).

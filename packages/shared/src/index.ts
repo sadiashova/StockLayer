@@ -12,3 +12,4 @@ export * from './plans.js';
 export * from './org-options.js';
 export * from './schemas.js';
 export * from './api-types.js';
+export * from './management.js';

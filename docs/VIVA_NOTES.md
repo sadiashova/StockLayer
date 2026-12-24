@@ -92,3 +92,58 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
    প্রতিটা request-এ AuthGuard database থেকে organization-এর status পড়ে। JWT হলে token expire না হওয়া পর্যন্ত চলত।
 5. **Login rate limit email-এর উপর কেন, user-এর উপর না?**
    Email ধরে গুনলে যে email নেই তার ক্ষেত্রেও একই 429 আসে। User ধরে গুনলে "এই account আছে" ধরা পড়ে যেত।
+
+## Phase 3: Tenant isolation and RBAC
+
+### কী বানানো হয়েছে
+- **Tenant-scoped data access layer** (`TenantPrismaService`): feature code-এর সব database query এখান দিয়ে যায়।
+  প্রতিটা query-তে নিজে থেকেই `organizationId = <login করা user-এর organization>` যোগ হয়।
+- User management: list (search, filter, sort, pagination), invite, password দিয়ে user বানানো, নাম বদলানো,
+  role বদলানো, activate/deactivate, invitation আবার পাঠানো বা বাতিল করা।
+- Roles আর permission matrix (`GET /roles`), organization settings (`GET/PATCH /organization`)।
+- Invite link (console-এ print হয়) → `/accept-invite` page-এ password set করলেই login।
+- Web: Users page (DataTable, dialog, confirm dialog), Roles matrix page, Settings page, Accept-invite page।
+- Shared UI: `DataTable`, `Dialog`, `ConfirmDialog`, `EmptyState`, `ErrorState`, `LoadingState`, `useApi` hook।
+
+### কীভাবে কাজ করে (step by step)
+1. Request আসে → AuthGuard session থেকে `organizationId` বের করে `RequestContext`-এ রাখে (rule 1)।
+   URL, body বা header থেকে organization কখনো নেওয়া হয় না।
+2. Service লেখে `this.tenant.db.user.findUnique({ where: { id } })`।
+3. Prisma extension (`$allOperations`) query চলার আগে `scopeArgs()` call করে:
+   - read/update/delete হলে `where`-এ `organizationId` যোগ করে;
+   - create হলে `data.organizationId` বসিয়ে দেয় (client কিছু পাঠালেও সেটা overwrite হয়);
+   - update-এ `organizationId` বদলানো যায় না (data থেকে মুছে দেয়)।
+4. তাই Tenant A যদি Tenant B-এর user id দিয়ে request করে, query কিছুই খুঁজে পায় না, ফলে **404**।
+   যে id-র কোনো record নেই, তার জন্যও একই 404 (rule 3: record আছে কিনা বলা হয় না)।
+5. Login করা organization না থাকলে (যেমন Super Admin বা background job), বা model register করা না থাকলে,
+   query চলেই না, error দেয় (**fail closed**)।
+6. Unit test সব `.prisma` file পড়ে দেখে: `organizationId` আছে এমন প্রতিটা model `TENANT_MODELS`-এ আছে কিনা।
+   Member 2 বা 3 নতুন table যোগ করে register করতে ভুলে গেলে test fail করবে।
+7. Role-এর নিয়ম (`role-rules.ts`): নিজের rank-এর চেয়ে বেশি power-এর role দেওয়া যায় না, নিজের নেই এমন permission আছে
+   এমন role-ও দেওয়া যায় না। উঁচু rank-এর user-কে বদলানো যায় না, নিজের role বা status বদলানো যায় না।
+8. **শেষ Owner রক্ষা**: role বা status বদলানোর আগে `SELECT ... FOR UPDATE` দিয়ে organization row lock করা হয়,
+   তারপর Owner গোনা হয়। দুইজন Owner একই মুহূর্তে একে অপরকে নামাতে চাইলে একজন সফল হবে, অন্যজন পাবে `LAST_OWNER`।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/core/tenancy/scope-args.ts` (নিয়ম), `tenant-prisma.service.ts` (extension), `tenant-models.ts` (registry)
+- `apps/api/src/modules/platform/users/users.service.ts`, `role-rules.ts`
+- `apps/api/src/modules/platform/roles/roles.controller.ts`, `organization/organization.controller.ts`
+- `apps/web/src/components/ui/data-table.tsx`, `dialog.tsx`, `states.tsx`; `apps/web/src/app/(app)/users/page.tsx`
+- Tests: `scope-args.spec.ts`, `tenant-models.spec.ts`, `role-rules.spec.ts`, `test/tenancy.e2e-spec.ts`,
+  `test/users.e2e-spec.ts`, `apps/web/e2e/users.spec.ts`
+
+### Viva questions
+1. **প্রতিটা query-তে tenant filter লাগানো কে নিশ্চিত করে? Developer ভুলে গেলে কী হবে?**
+   Shared tenant client নিজেই filter যোগ করে, developer-কে লিখতে হয় না। নতুন model register না করলে query error দেয়,
+   আর schema-scan test-ও fail করে।
+2. **অন্য tenant-এর record-এ 403 না দিয়ে 404 কেন?**
+   403 দিলে বোঝা যেত "এই id-র record আছে, শুধু আপনার access নেই"। 404 দিলে কিছুই ফাঁস হয় না।
+3. **Client যদি body-তে `organizationId` পাঠায়?**
+   Zod validation অচেনা field ফেলে দেয়। তারপরও extension create-এর সময় session-এর organizationId বসায়,
+   আর update-এ ওই field মুছে দেয়। এটা test-এও দেখানো আছে।
+4. **Admin কেন Owner role দিতে পারে না?**
+   Owner-এর rank (100) Admin-এর (80) চেয়ে বেশি, আর তাতে `subscription.manage` আছে যেটা Admin-এর নেই।
+   Backend `canAssignRole` এটা আটকায়, আর UI-তে option-টাই দেখায় না।
+5. **শেষ Owner-এর race condition কীভাবে আটকানো হয়েছে?**
+   একটা transaction-এর ভিতরে organization row-এ `FOR UPDATE` lock নেওয়া হয়, তাই দ্বিতীয় request প্রথমটা শেষ হওয়া পর্যন্ত
+   অপেক্ষা করে, তারপর নতুন অবস্থা দেখে গোনে। Parallel request দিয়ে e2e test আছে।
