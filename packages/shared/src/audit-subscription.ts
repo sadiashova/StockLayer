@@ -48,3 +48,13 @@ export interface SubscriptionOverview {
   usage: Record<LimitedResource, { used: number | null; limit: number }>;
   plans: PlanInfo[];
 }
+
+/** GET /dashboard (Phase 5). */
+export interface DashboardSummary {
+  users: { active: number; invited: number; deactivated: number };
+  usage: SubscriptionOverview['usage'];
+  pendingApprovals: number;
+  /** Latest audit entries; null when the user may not read the audit log. */
+  recentActivity: AuditLogEntry[] | null;
+  gettingStarted: { key: string; label: string; done: boolean; href: string }[];
+}

@@ -336,7 +336,39 @@ List endpoints: accept `q, page, pageSize, sort, dir` with `listQuerySchema([...
 
 ## 8. Dashboard widget slots
 
-To be written in Phase 5, when the dashboard and its widget slots are built.
+The dashboard (`apps/web/src/app/(app)/dashboard/page.tsx`) shows platform tiles (team, seats, plan, approvals),
+a getting-started list and recent activity, then **every widget from the registry the user has permission for**.
+The registry is `apps/web/src/components/dashboard/widgets.tsx`. It now holds SAMPLE widgets (dashed border and a
+"Sample data" badge). Replace yours with real data and set `sample: false`:
+
+```tsx
+// apps/web/src/components/dashboard/widgets.tsx
+{
+  id: "low-stock",
+  title: "Low stock items",
+  slot: "inventory",
+  owner: "Member 2",
+  permission: "inventory.read",      // hidden from users without it
+  sample: false,                       // real data now
+  render: () => <LowStockWidget />,    // your component
+},
+
+// your component (e.g. apps/web/src/components/dashboard/low-stock-widget.tsx)
+function LowStockWidget() {
+  const { data, error, reload } = useApi<LowStockItem[]>("/inventory/low-stock");
+  if (error) return <ErrorState message={error} onRetry={reload} />;
+  if (!data) return <LoadingState rows={3} />;
+  if (data.length === 0) return <EmptyState title="No low stock" message="All products are above their reorder level." />;
+  return <ul>{data.map((p) => <li key={p.id}>{p.name}: {p.onHand}</li>)}</ul>;
+}
+```
+
+- Charts: use `SimpleBarChart` from `components/dashboard/sample-bar-chart.tsx` (one series, theme colours, tooltip,
+  "View as table" toggle). For several series, add a legend and keep colours in a fixed order; never two y-axes.
+- The "Getting started" steps for warehouse and product turn green automatically once you register the
+  `warehouses` and `products` counters (section 6).
+- Your menu pages `/inventory` and `/procurement` are placeholders (`components/module-placeholder.tsx`): replace
+  the `page.tsx` with your own.
 
 ---
 

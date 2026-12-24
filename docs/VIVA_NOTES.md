@@ -192,3 +192,43 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
    অথচ সব connection অন্য অপেক্ষমাণ transaction-এর হাতে, তাই timeout হচ্ছিল। Audit transaction-এর বাইরে নিয়ে fix করা হয়েছে (D42)।
 5. **Downgrade করলে বেশি data থাকলে কী হয়?**
    কিছু মোছা হয় না। শুধু নতুন তৈরি করা বন্ধ থাকে, যতক্ষণ না usage limit-এর নিচে নামে বা upgrade করা হয়।
+
+## Phase 5: Shared UI and dashboard
+
+### কী বানানো হয়েছে
+- **Dashboard**: চারটা stat tile (team members, user seats, plan status, pending approvals), "Getting started" checklist,
+  recent activity (শুধু যাদের `audit.read` আছে)।
+- **Widget slots**: Member 2 (low stock, stock value chart) আর Member 3 (open POs, gross profit chart)-এর জন্য জায়গা।
+  এখন sample data দেখায়, তবে dashed border আর "Sample data" badge দিয়ে পরিষ্কারভাবে চিহ্নিত করা।
+- Shared components (Phase 3-এ শুরু): DataTable (search, filter, sort, pagination, phone-এ card view),
+  Dialog, ConfirmDialog, Empty/Error/Loading states, `useApi` hook।
+- Inventory আর Procurement menu-র placeholder page: কে module-টা বানাচ্ছে সেটা বলে দেয়।
+
+### কীভাবে কাজ করে (step by step)
+1. Dashboard `GET /dashboard` call করে। API tenant client দিয়ে user গোনে, plan usage পড়ে, pending approvals গোনে।
+2. User-এর `audit.read` না থাকলে `recentActivity: null` আসে, তাই page সেই card দেখায় না (backend-ও data পাঠায় না)।
+3. Widget registry থেকে শুধু সেই widget-গুলো দেখানো হয় যেগুলোর permission user-এর আছে (`can(w.permission)`)।
+4. Chart-এর পাশে "View as table" button আছে, তাই screen reader user বা যারা রং আলাদা করতে পারেন না, তারাও সংখ্যা পড়তে পারেন।
+5. Keyboard: table-এর sort header আসলে button (Enter চাপলে sort হয়, `aria-sort` বদলায়)। Dialog Escape চাপলে বন্ধ হয়,
+   আর focus যে button দিয়ে খোলা হয়েছিল সেখানে ফিরে যায়।
+6. ছোট screen-এ table card হয়ে যায়, তাই পাশে scroll করতে হয় না (Pixel 7 test)।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/modules/platform/dashboard/dashboard.controller.ts`
+- `apps/web/src/app/(app)/dashboard/page.tsx`, `components/dashboard/widgets.tsx`, `widget-frame.tsx`, `sample-bar-chart.tsx`
+- `apps/web/src/components/ui/data-table.tsx`, `dialog.tsx`, `states.tsx`
+- Tests: `test/dashboard.e2e-spec.ts`, `apps/web/e2e/dashboard-ui.spec.ts`
+
+### Viva questions
+1. **Sample data কেন দেখানো হচ্ছে, আর কীভাবে বোঝা যায় যে এটা আসল না?**
+   Products আর POs Member 2/3-এর কাজ। Layout আগে থেকেই ready রাখতে sample widget আছে। প্রতিটার dashed border,
+   "Sample data" badge, আর লেখা "These numbers are not real"।
+2. **Teammate কীভাবে নিজের widget যোগ করবে?**
+   `widgets.tsx`-এ একটা entry: title, permission, render function। Dashboard page বদলাতে হয় না।
+3. **Hidden widget কি security?**
+   না। UI-তে লুকানো শুধু সুবিধার জন্য। আসল check হয় backend-এ, প্রতিটা API endpoint-এর permission দিয়ে।
+4. **Accessibility-র জন্য কী কী করা হয়েছে?**
+   Label-যুক্ত field, error-এর জন্য `aria-describedby`, sort-এর জন্য `aria-sort`, dialog-এ focus management,
+   chart-এর table view, skip link, reduced motion, আর light/dark theme token।
+5. **DataTable server-side pagination কেন?**
+   হাজার হাজার row browser-এ না এনে API থেকে শুধু এক page আনা হয়। Search, filter আর sort-ও database-এ হয়।

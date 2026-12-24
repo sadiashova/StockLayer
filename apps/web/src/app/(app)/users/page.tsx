@@ -282,7 +282,7 @@ function AddUserDialog({ roles, onClose, onCreated }: { roles: RoleSummary[]; on
             Set a starting password now
           </label>
         </fieldset>
-        <TextField label="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} required autoFocus />
+        <TextField label="Full name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} error={errors.name} required data-autofocus />
         <TextField label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} error={errors.email} required />
         <SelectField
           label="Role"

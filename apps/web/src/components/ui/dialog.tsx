@@ -31,11 +31,32 @@ export function Dialog({
   const titleId = useId();
   const descId = useId();
 
+  const opener = useRef<HTMLElement | null>(null);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      el.showModal();
+      // React's autoFocus runs before the dialog is shown, so pick the start field here:
+      // an element marked data-autofocus, else the first form field, else the first action.
+      const target =
+        el.querySelector<HTMLElement>('[data-autofocus]') ??
+        el.querySelector<HTMLElement>('input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])') ??
+        el.querySelector<HTMLElement>('[data-dialog-body] button, [data-dialog-footer] button');
+      target?.focus();
+    }
     if (!open && el.open) el.close();
+  }, [open]);
+
+  // Give focus back to the button that opened the dialog (also when it unmounts).
+  useEffect(() => {
+    if (!open) return;
+    return () => {
+      const back = opener.current;
+      if (back?.isConnected) setTimeout(() => back.focus(), 0);
+    };
   }, [open]);
 
   return (
@@ -72,8 +93,16 @@ export function Dialog({
               ✕
             </button>
           </div>
-          {children && <div className="overflow-y-auto p-5">{children}</div>}
-          {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-border p-4">{footer}</div>}
+          {children && (
+            <div data-dialog-body className="overflow-y-auto p-5">
+              {children}
+            </div>
+          )}
+          {footer && (
+            <div data-dialog-footer className="flex flex-wrap justify-end gap-2 border-t border-border p-4">
+              {footer}
+            </div>
+          )}
         </div>
       )}
     </dialog>
@@ -113,7 +142,7 @@ export function ConfirmDialog({
       description={message}
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel} disabled={busy} autoFocus>
+          <Button variant="secondary" onClick={onCancel} disabled={busy} data-autofocus>
             Cancel
           </Button>
           <Button variant={tone === "danger" ? "danger" : "primary"} onClick={onConfirm} loading={busy}>

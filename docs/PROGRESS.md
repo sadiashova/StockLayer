@@ -12,8 +12,8 @@ a manual check of the running app, and a local commit. Results below are copied 
 | 2 Onboarding and login | Done |
 | 3 Tenant isolation and RBAC | Done |
 | 4 Audit log and plan limits | Done |
-| 5 Shared UI and dashboard | In progress |
-| 6 Remaining features | Not started |
+| 5 Shared UI and dashboard | Done |
+| 6 Remaining features | In progress |
 | 7 Testing and QA report | Not started |
 | 8 Documents and deployment guide | Not started |
 
@@ -144,3 +144,19 @@ a manual check of the running app, and a local commit. Results below are copied 
 - Main database: `npm run db:seed` added only the new demo organization (no reset, no migration needed).
 - Not done: products/warehouses counters (Member 2 registers them; documented in FOR_TEAMMATES §6).
   Subscription actions (upgrade, downgrade, demo payment) come in Phase 6.
+
+## Phase 5: Shared UI and dashboard
+
+**Plan**: dashboard API + page (stat tiles, getting started, recent activity), widget registry with labelled
+sample widgets for Members 2 and 3, a small accessible chart, placeholder module pages, keyboard and phone checks.
+(DataTable, Dialog, ConfirmDialog and the states were already built in Phase 3.)
+
+**Result (2026-12-25)**: Done.
+- Built: `GET /dashboard`; dashboard page; `widgets.tsx` registry (4 sample widgets, permission-filtered);
+  `WidgetFrame`, `SimpleBarChart` (tooltip + table view); `/inventory`, `/procurement` placeholders;
+  dialog focus fix (start field after `showModal`, focus returns to the opener).
+- Real test results (`check.sh` with BROWSER=1): typecheck 0, lint 0, unit **125/125**, API e2e **72/72**
+  (7 files), browser **21/21** (incl. keyboard-only sort + dialog, Pixel 7 no-overflow + menu).
+- Bug found by the keyboard test and fixed: dialogs opened with focus on the close button (React autoFocus ran
+  before `showModal`).
+- Not done: no automated colour-contrast audit tool (axe) was added; contrast relies on the design tokens.
