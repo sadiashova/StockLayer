@@ -1,0 +1,28 @@
+{
+  "name": "stocklayer",
+  "private": true,
+  "description": "StockLayer - multi-tenant SaaS inventory platform (university group project, brief: StockPilot 360)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": "^22.22.3 || >=24.15.0"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @stocklayer/shared",
+    "dev": "npm run build:shared && concurrently -n api,web -c blue,green \"npm run dev -w @stocklayer/api\" \"npm run dev -w @stocklayer/web\"",
+    "dev:api": "npm run build:shared && npm run dev -w @stocklayer/api",
+    "dev:web": "npm run dev -w @stocklayer/web",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build:shared && npm run test -w @stocklayer/api",
+    "test:cov": "npm run build:shared && npm run test:cov -w @stocklayer/api",
+    "test:e2e": "npm run build:shared && npm run test:e2e -w @stocklayer/api",
+    "db:check": "npm run db:check -w @stocklayer/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.0"
+  }
+}

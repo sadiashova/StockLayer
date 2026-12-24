@@ -1,0 +1,3 @@
+// Member 3: suppliers, purchase orders, GRN, cost layers (FIFO/WAC), finance, intelligence.
+// Rule: every tenant-owned model needs `organizationId String` + a relation to Organization,
+// and an index that starts with organizationId. Use Decimal for money. See docs/FOR_TEAMMATES.md.
