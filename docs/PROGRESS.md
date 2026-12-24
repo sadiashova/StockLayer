@@ -206,8 +206,8 @@ sample widgets for Members 2 and 3, a small accessible chart, placeholder module
    with only real results.
 
 **Result (2026-12-25)**: Done.
-- New white-box unit tests: `audit.service.spec.ts` (10), `tenant-prisma.service.spec.ts` (tenant middleware, 13),
-  `password-tokens.spec.ts` (10). New combined coverage config `apps/api/vitest.config.cov.ts` and script
+- New white-box unit tests: `audit.service.spec.ts` (10), `tenant-prisma.service.spec.ts` (tenant middleware, 11),
+  `password-tokens.spec.ts` (12). New combined coverage config `apps/api/vitest.config.cov.ts` and script
   `npm run test:cov:all` (root).
 - Real results: typecheck 0, lint 0, unit **171/171** (16 files), API e2e **92/92** (8 files); browser 28/28 from
   the Phase 6 run (no web change in Phase 7). Coverage run: 24 files, **263/263** passed.
