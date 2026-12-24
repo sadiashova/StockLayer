@@ -43,3 +43,11 @@ were given by the user; "Demo assumption" rows are values not in the brief.
 | D36 | Emails are **not sent**; `DevMailerService` prints them to the API console and keeps the last 50 in memory for tests. | Project rule: no real emails. A real provider can replace the class later. |
 | D37 | Deactivating a user revokes **all** their sessions immediately. | Rule 8; tested end to end. |
 | D38 | Email stays globally unique, so "Add user" says when an email already has an account (409). | Needed to explain the failure; the email is not linked to any organization in the message. |
+| D39 | Plan limits are enforced by locking the **organization row** (`SELECT ... FOR UPDATE`) and counting inside the same transaction as the insert. | Simple and correct under concurrency without counters that can drift; tested with 10 parallel requests. |
+| D40 | Seats: **active and invited** users count toward the user limit; deactivated users do not. Reactivation must fit in the plan. | An invitation reserves a seat; deactivating is how an organization frees one. |
+| D41 | Plan-limit refusal is **403 `PLAN_LIMIT_REACHED`** with a message that names the plan, the limit and the next step. | BB-09 asks for a clear message; 403 = "not allowed with your plan". |
+| D42 | Audit rows are **never written inside a business transaction**; `audit.track()` wraps the transaction. | Keeps the row when the transaction rolls back, and avoids pool exhaustion (a transaction holding a lock waiting for a second connection). Found by the parallel test. |
+| D43 | Counters for warehouses/products are **registered by Member 2's module**; until then the usage shows "not counted yet". A test-only table stands in for them in `stocklayer_test`. | Products and warehouses belong to Member 2 (team decision); the limit logic can still be tested now. |
+| D44 | Third demo organization **Rajshahi Mini Mart** on the Starter plan with all 3 seats used. | Lets the plan-limit refusal (BB-09) be shown live in the demo. |
+| D45 | Audit log dates are filtered as whole days in **Asia/Dhaka**; sorting newest first by default. | The default organization timezone (team decision). |
+| D46 | The audit log is **read-only**: there is no update or delete endpoint. | An audit trail must not be editable. |

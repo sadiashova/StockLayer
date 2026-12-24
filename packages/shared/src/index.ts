@@ -13,3 +13,4 @@ export * from './org-options.js';
 export * from './schemas.js';
 export * from './api-types.js';
 export * from './management.js';
+export * from './audit-subscription.js';

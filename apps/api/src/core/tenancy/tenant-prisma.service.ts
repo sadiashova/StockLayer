@@ -39,3 +39,6 @@ export class TenantPrismaService {
     this.db = buildTenantClient(prisma);
   }
 }
+
+/** The `tx` inside `this.tenant.db.$transaction(async (tx) => ...)`: tenant-scoped too. */
+export type TenantTx = Parameters<Extract<Parameters<TenantClient['$transaction']>[0], (...args: never[]) => unknown>>[0];

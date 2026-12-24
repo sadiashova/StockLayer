@@ -10,6 +10,7 @@ import type { AuthContext } from '../../../core/context/request-context.js';
 import { AppError, Errors } from '../../../core/errors/app-error.js';
 import { DevMailerService } from '../../../core/mail/dev-mailer.service.js';
 import { PrismaService } from '../../../core/prisma/prisma.service.js';
+import { PlanLimitService } from '../../../core/limits/plan-limit.service.js';
 import { TenantPrismaService } from '../../../core/tenancy/tenant-prisma.service.js';
 import { canAssignRole, canManageUser, keepsAnOwner, type Actor, type RuleResult } from './role-rules.js';
 
@@ -52,6 +53,7 @@ export class UsersService {
     private readonly mailer: DevMailerService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
+    private readonly limits: PlanLimitService,
   ) {}
 
   async list(query: UserListQuery): Promise<Paginated<UserSummary>> {
@@ -92,7 +94,8 @@ export class UsersService {
         const passwordHash = input.mode === 'password' ? await hashPassword(input.password) : null;
         let created: UserRow;
         try {
-          created = await this.tenant.db.user.create({
+          // Seat check and insert in one locked transaction (concurrency-safe plan limit).
+          created = await this.limits.createWithinLimit('users', (tx) => tx.user.create({
             data: {
               name: input.name,
               email: input.email,
@@ -101,7 +104,7 @@ export class UsersService {
               status: input.mode === 'password' ? 'ACTIVE' : 'INVITED',
             },
             include: userInclude,
-          });
+          }));
         } catch (err) {
           if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw emailTaken();
           throw err;
@@ -153,6 +156,8 @@ export class UsersService {
         if (target.status === 'INVITED') {
           throw Errors.conflict('USER_INVITED', 'This user has not accepted the invitation yet. Resend or cancel the invitation instead.');
         }
+        // Reactivating takes a seat again, so it must fit in the plan.
+        if (status === 'ACTIVE' && target.status === 'DEACTIVATED') await this.limits.assertWithinLimit(tx, 'users');
         if (status === 'DEACTIVATED' && target.role?.key === ROLE_KEYS.OWNER && target.status === 'ACTIVE') {
           const others = await tx.user.count({ where: { role: { key: ROLE_KEYS.OWNER }, status: 'ACTIVE', id: { not: id } } });
           enforce(keepsAnOwner(others));

@@ -85,13 +85,14 @@ describe('Phase 2: onboarding, login, logout, sessions (e2e)', () => {
     });
 
     it('returns field-level messages for invalid input and creates nothing', async () => {
+      const orgsBefore = await prisma.organization.count();
       const body = registerBody({ orgEmail: 'not-an-email', ownerEmail: 'v@x.test', password: 'short' });
       const res = await new TestClient(app).post('/auth/register', body);
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_FAILED');
       expect(res.body.error.fields['organization.email']).toMatch(/valid email/);
       expect(res.body.error.fields['owner.password']).toMatch(/at least 10/);
-      expect(await prisma.organization.count()).toBe(3);
+      expect(await prisma.organization.count()).toBe(orgsBefore);
     });
 
     it('ignores extra fields such as isSuperAdmin or organizationId', async () => {

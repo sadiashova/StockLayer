@@ -16,17 +16,17 @@ describe('Phase 1: migration + demo seed (test database)', () => {
     await prisma.$disconnect();
   });
 
-  it('creates plans, permissions, two organizations, all roles and demo users', async () => {
+  it('creates plans, permissions, three organizations, all roles and demo users', async () => {
     const summary = await seedDemo(prisma);
-    expect(summary.createdOrganizations).toEqual(['Dhaka Traders Ltd', 'Chattogram Wholesale']);
+    expect(summary.createdOrganizations).toEqual(['Dhaka Traders Ltd', 'Chattogram Wholesale', 'Rajshahi Mini Mart']);
     expect(summary.superAdminCreated).toBe(true);
 
     expect(await prisma.plan.count()).toBe(3);
     expect(await prisma.permission.count()).toBe(ALL_PERMISSIONS.length);
-    expect(await prisma.organization.count()).toBe(2);
-    expect(await prisma.role.count()).toBe(16); // 8 roles x 2 organizations
+    expect(await prisma.organization.count()).toBe(3);
+    expect(await prisma.role.count()).toBe(24); // 8 roles x 3 organizations
     expect(await prisma.user.count({ where: { isSuperAdmin: true, organizationId: null } })).toBe(1);
-    expect(await prisma.user.count({ where: { organizationId: { not: null } } })).toBe(11);
+    expect(await prisma.user.count({ where: { organizationId: { not: null } } })).toBe(14);
   });
 
   it('stores Argon2 hashes, never the plain demo password', async () => {
@@ -46,7 +46,7 @@ describe('Phase 1: migration + demo seed (test database)', () => {
     });
     for (const org of orgs) {
       expect(org.users.filter((u) => u.role?.key === 'OWNER')).toHaveLength(1);
-      expect(org.subscription?.plan.code).toBe('GROWTH');
+      expect(org.subscription?.plan.code).toBe(org.name === 'Rajshahi Mini Mart' ? 'STARTER' : 'GROWTH');
       // every user's role belongs to the user's own organization
       for (const u of org.users) expect(u.role?.organizationId).toBe(org.id);
     }
@@ -54,14 +54,17 @@ describe('Phase 1: migration + demo seed (test database)', () => {
     expect(ctg.subscription?.status).toBe('TRIALING');
     const dhaka = orgs.find((o) => o.name === 'Dhaka Traders Ltd')!;
     expect(dhaka.subscription?.status).toBe('ACTIVE');
+    const rajshahi = orgs.find((o) => o.name === 'Rajshahi Mini Mart')!;
+    expect(rajshahi.subscription?.status).toBe('ACTIVE');
+    expect(rajshahi.users).toHaveLength(rajshahi.subscription!.plan.maxUsers); // all seats used (BB-09 demo)
   });
 
   it('is idempotent: a second run creates nothing new', async () => {
     const summary = await seedDemo(prisma);
     expect(summary.createdOrganizations).toEqual([]);
     expect(summary.superAdminCreated).toBe(false);
-    expect(await prisma.organization.count()).toBe(2);
-    expect(await prisma.user.count()).toBe(12);
+    expect(await prisma.organization.count()).toBe(3);
+    expect(await prisma.user.count()).toBe(15);
   });
 
   it('rejects a second organization with the same email (database unique constraint)', async () => {

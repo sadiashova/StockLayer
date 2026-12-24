@@ -11,8 +11,8 @@ a manual check of the running app, and a local commit. Results below are copied 
 | 1 Database and seed | Done |
 | 2 Onboarding and login | Done |
 | 3 Tenant isolation and RBAC | Done |
-| 4 Audit log and plan limits | In progress |
-| 5 Shared UI and dashboard | Not started |
+| 4 Audit log and plan limits | Done |
+| 5 Shared UI and dashboard | In progress |
 | 6 Remaining features | Not started |
 | 7 Testing and QA report | Not started |
 | 8 Documents and deployment guide | Not started |
@@ -112,3 +112,35 @@ a manual check of the running app, and a local commit. Results below are copied 
   servers stopped by Playwright afterwards.
 - Not done / known limits: no custom roles (optional item, Phase 6 plan only); the tenant extension does not
   scope nested writes or raw SQL (rules D28, D29 explain how code avoids them).
+
+## Phase 4: Audit log and plan limits
+
+**Plan**
+- `PlanLimitService` (`src/core/limits`): `createWithinLimit(resource, (tx) => create)` locks the organization row
+  (`FOR UPDATE`), counts current usage with a registered counter, refuses with `PLAN_LIMIT_REACHED` when the
+  plan limit would be passed, and otherwise runs the create in the same transaction. `assertWithinLimit` for
+  code that already has a transaction (e.g. reactivating a user). Users counter built in (active + invited);
+  Member 2 registers `warehouses` and `products` counters. A test-only stand-in table in the test DB plays
+  products/warehouses.
+- User creation and reactivation go through the limit check. Downgrade below usage: data kept, creates blocked.
+- Audit: `GET /audit-logs` (filters: search, action, outcome, entity type, date range; pagination), audit page.
+  Test that a failed action is still logged when its transaction rolls back.
+- `GET /subscription`: current plan, usage vs. limits, plan comparison; subscription page (actions in Phase 6).
+- New demo organization on the Starter plan with all 3 user seats used (BB-09 demo).
+- Tests: unit (limit maths), e2e (limit reached, 10 parallel creates never pass the limit, rollback audit,
+  audit filters and tenant scoping), browser (audit page, BB-09 message, subscription page).
+- Then write docs/FOR_TEAMMATES.md.
+
+**Result (2026-12-25)**: Done.
+- Built: PlanLimitService (row lock + count + create in one transaction, counter registry, usage), limits on
+  user create and reactivation, `GET /audit-logs` with filters, `GET /subscription` overview, audit and
+  subscription pages, Rajshahi Mini Mart demo org (Starter, full), `docs/FOR_TEAMMATES.md`.
+- Real test results (`check.sh` with BROWSER=1): typecheck 0, lint 0 errors (1 test-file warning fixed after the
+  run, file re-run 11/11), unit **125/125** (11 files), API e2e **69/69** (6 files), browser **16/16**.
+- Key tests: BB-09 (API + browser), 10 parallel creates with 2 free places → exactly 2 succeed, per-organization
+  limits, downgrade keeps data but blocks creates, failed action logged after rollback, audit tenant scoping.
+- Bug found by the parallel test and fixed: audit row written inside the locked transaction exhausted the
+  connection pool (timeouts). Fix: audit after the transaction (D42).
+- Main database: `npm run db:seed` added only the new demo organization (no reset, no migration needed).
+- Not done: products/warehouses counters (Member 2 registers them; documented in FOR_TEAMMATES §6).
+  Subscription actions (upgrade, downgrade, demo payment) come in Phase 6.

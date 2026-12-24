@@ -4,6 +4,7 @@ import { AuditService } from './audit/audit.service.js';
 import { AccessGuard, AuthGuard, CsrfGuard, ReadOnlyGuard } from './auth/guards.js';
 import { SessionService } from './auth/session.service.js';
 import { UserTokenService } from './auth/user-token.service.js';
+import { PlanLimitService } from './limits/plan-limit.service.js';
 import { DevMailerService } from './mail/dev-mailer.service.js';
 import { TenantPrismaService } from './tenancy/tenant-prisma.service.js';
 import { AllExceptionsFilter } from './errors/all-exceptions.filter.js';
@@ -21,12 +22,13 @@ import { AllExceptionsFilter } from './errors/all-exceptions.filter.js';
     TenantPrismaService,
     UserTokenService,
     DevMailerService,
+    PlanLimitService,
     { provide: APP_GUARD, useClass: CsrfGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
     { provide: APP_GUARD, useClass: ReadOnlyGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
   ],
-  exports: [SessionService, AuditService, TenantPrismaService, UserTokenService, DevMailerService],
+  exports: [SessionService, AuditService, TenantPrismaService, UserTokenService, DevMailerService, PlanLimitService],
 })
 export class CoreModule {}

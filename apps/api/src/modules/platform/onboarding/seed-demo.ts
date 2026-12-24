@@ -16,9 +16,12 @@ export const DEMO_SUPER_ADMIN = { email: 'superadmin@stocklayer.test', name: 'Pl
 interface DemoOrg {
   name: string;
   email: string;
-  businessType: 'DISTRIBUTOR' | 'WHOLESALER';
-  /** 'paid' = active Growth plan; 'trial-ending' = trial that ends in 2 days (shows the reminder). */
-  subscription: 'paid' | 'trial-ending';
+  businessType: 'DISTRIBUTOR' | 'WHOLESALER' | 'RETAILER';
+  /**
+   * 'paid' = active Growth plan; 'trial-ending' = trial that ends in 2 days (shows the reminder);
+   * 'starter-full' = active Starter plan with all 3 user seats used (plan-limit demo, BB-09).
+   */
+  subscription: 'paid' | 'trial-ending' | 'starter-full';
   users: { email: string; name: string; role: RoleKey }[];
 }
 
@@ -48,6 +51,17 @@ export const DEMO_ORGS: DemoOrg[] = [
       { email: 'owner@ctgwholesale.test', name: 'Shila Owner', role: 'OWNER' },
       { email: 'admin@ctgwholesale.test', name: 'Babul Admin', role: 'ORG_ADMIN' },
       { email: 'viewer@ctgwholesale.test', name: 'Mitu Viewer', role: 'VIEWER_AUDITOR' },
+    ],
+  },
+  {
+    name: 'Rajshahi Mini Mart',
+    email: 'info@rajshahimart.test',
+    businessType: 'RETAILER',
+    subscription: 'starter-full',
+    users: [
+      { email: 'owner@rajshahimart.test', name: 'Jamal Owner', role: 'OWNER' },
+      { email: 'admin@rajshahimart.test', name: 'Rina Admin', role: 'ORG_ADMIN' },
+      { email: 'sales@rajshahimart.test', name: 'Hasan Sales', role: 'SALES_MANAGER' },
     ],
   },
 ];
@@ -114,10 +128,12 @@ export async function seedDemo(prisma: PrismaClient, now = new Date()): Promise<
         });
       }
 
-      if (demo.subscription === 'paid') {
+      if (demo.subscription === 'paid' || demo.subscription === 'starter-full') {
+        const starter = demo.subscription === 'starter-full' ? await tx.plan.findUniqueOrThrow({ where: { code: 'STARTER' } }) : null;
         await tx.subscription.update({
           where: { organizationId: result.organizationId },
           data: {
+            ...(starter ? { planId: starter.id } : {}),
             status: 'ACTIVE',
             trialEndsAt: null,
             currentPeriodStart: now,

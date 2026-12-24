@@ -147,3 +147,48 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 5. **শেষ Owner-এর race condition কীভাবে আটকানো হয়েছে?**
    একটা transaction-এর ভিতরে organization row-এ `FOR UPDATE` lock নেওয়া হয়, তাই দ্বিতীয় request প্রথমটা শেষ হওয়া পর্যন্ত
    অপেক্ষা করে, তারপর নতুন অবস্থা দেখে গোনে। Parallel request দিয়ে e2e test আছে।
+
+## Phase 4: Audit log and plan limits
+
+### কী বানানো হয়েছে
+- **Plan limit** (`PlanLimitService`): user, warehouse আর product-এর সংখ্যা plan অনুযায়ী সীমিত।
+  Concurrency-safe: একসাথে অনেক request এলেও limit পার হয় না।
+- **Audit log page** (`/audit`): search, area, result (success/failed) আর date range দিয়ে filter, details dialog।
+- **Subscription page** (`/subscription`): current plan, usage bar (যেমন "3 of 3"), তিনটা plan-এর তুলনা।
+- Demo: Rajshahi Mini Mart (Starter plan, 3টা user seat-ই ভরা), তাই BB-09 live দেখানো যায়।
+- `docs/FOR_TEAMMATES.md`: Member 2 আর 3-এর জন্য copy-paste guide।
+
+### কীভাবে কাজ করে (step by step)
+1. User তৈরি করতে চাইলে `createWithinLimit('users', ...)` একটা transaction খোলে।
+2. প্রথমেই `SELECT ... FROM "Organization" ... FOR UPDATE` দিয়ে নিজের organization-এর row lock করে।
+   একই organization-এর দ্বিতীয় request এখানে অপেক্ষা করে।
+3. তারপর গোনে এখন কতজন আছে (active + invited), আর plan-এর limit পড়ে।
+4. জায়গা থাকলে একই transaction-এ insert করে, তারপর commit হয় আর lock ছেড়ে দেয়।
+   জায়গা না থাকলে **403 PLAN_LIMIT_REACHED**, সাথে পরিষ্কার message:
+   "Your Starter plan allows 3 users and you have 3. Upgrade your plan to add more users."
+5. Lock না থাকলে দুইটা request একসাথে "2 জন আছে" গুনে দুজনেই insert করত, আর limit পার হয়ে যেত।
+   Test-এ 10টা parallel request পাঠানো হয়েছে, খালি জায়গা ছিল 2টা: ঠিক 2টা সফল হয়েছে।
+6. **Audit যখন transaction rollback হয়**: `audit.track()` transaction-এর বাইরে থাকে। কাজ fail করলে transaction
+   rollback হয়, তারপর audit row আলাদা connection দিয়ে লেখা হয়, তাই FAILURE row থেকে যায়।
+   Test: insert-এর পরে error ছোড়া হয়েছে → item নেই, কিন্তু audit row আছে।
+7. Downgrade-এর পর usage limit-এর বেশি হলে data রাখা থাকে, শুধু নতুন কিছু তৈরি করা যায় না।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/core/limits/plan-limit.service.ts`, `limit-check.ts` (pure নিয়ম)
+- `apps/api/src/modules/platform/audit/audit.controller.ts`, `subscription/subscription.controller.ts`
+- `apps/web/src/app/(app)/audit/page.tsx`, `subscription/page.tsx`
+- Tests: `limit-check.spec.ts`, `test/limits-audit.e2e-spec.ts`, `apps/web/e2e/limits-audit.spec.ts`
+
+### Viva questions
+1. **Plan limit check-এ race condition কী, আর কীভাবে আটকানো হয়েছে?**
+   "গোনা" আর "insert"-এর মাঝখানে আরেকটা request ঢুকে যেতে পারে। Organization row lock করলে
+   একই organization-এর request একটার পর একটা চলে।
+2. **পুরো table lock না করে organization row lock কেন?**
+   শুধু ওই organization অপেক্ষা করে, অন্য tenant-এর কাজ আটকায় না।
+3. **Transaction rollback হলেও audit row কীভাবে থাকে?**
+   Audit আলাদা connection দিয়ে transaction শেষ হওয়ার পরে লেখা হয়। Transaction-এর ভিতরে লিখলে rollback-এ সেটাও মুছে যেত।
+4. **Parallel test-এ কোন bug ধরা পড়েছিল?**
+   প্রথমে audit row transaction-এর ভিতর থেকে লেখা হচ্ছিল। Lock ধরে রাখা transaction নতুন connection-এর জন্য অপেক্ষা করছিল,
+   অথচ সব connection অন্য অপেক্ষমাণ transaction-এর হাতে, তাই timeout হচ্ছিল। Audit transaction-এর বাইরে নিয়ে fix করা হয়েছে (D42)।
+5. **Downgrade করলে বেশি data থাকলে কী হয়?**
+   কিছু মোছা হয় না। শুধু নতুন তৈরি করা বন্ধ থাকে, যতক্ষণ না usage limit-এর নিচে নামে বা upgrade করা হয়।

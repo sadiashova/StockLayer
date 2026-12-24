@@ -230,7 +230,10 @@ describe('Phase 3: RBAC and user management (e2e)', () => {
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('USER_NOT_INVITED');
 
+      // The Growth plan's 10 seats are now full; deactivating frees one for the invitation.
+      await admin.patch(`/users/${await userId(DT('temp'))}/status`, { status: 'DEACTIVATED' }).then((r) => expect(r.status).toBe(200));
       const inv = await admin.post('/users', { mode: 'invite', name: 'Changed Mind', email: DT('cancel'), roleId: await roleId('VIEWER_AUDITOR') });
+      expect(inv.status).toBe(201);
       expect((await admin.post(`/users/${inv.body.id}/resend-invite`)).status).toBe(204);
       expect((await admin.delete(`/users/${inv.body.id}`)).status).toBe(204);
       expect(await prisma.user.findUnique({ where: { email: DT('cancel') } })).toBeNull();
