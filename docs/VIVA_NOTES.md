@@ -278,3 +278,43 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
    যাতে attacker জানতে না পারে কোন email-এর account আছে (account enumeration বন্ধ)।
 5. **Super Admin কি সাধারণ API দিয়ে অন্য org-এর data পড়তে পারে?**
    না। Tenant client Super Admin-এর জন্য কাজ করে না। শুধু আলাদা `/admin` endpoint আছে, সব action audit হয়।
+
+## Phase 7: Testing and QA
+
+### কী করা হয়েছে
+- তিন ধরনের test: **unit** (একটা function বা class আলাদা করে), **API e2e** (আসল HTTP request, আসল test database),
+  **browser e2e** (Playwright দিয়ে আসল browser-এ click)।
+- নতুন white-box test: audit service-এর সব branch, tenant middleware (Prisma extension) সরাসরি, password আর token helper।
+- Coverage মাপা হয়েছে unit + API e2e একসাথে: `npm run test:cov:all` (Vitest + v8)।
+- `07_Testing_QA/` folder-এ strategy, black-box cases, white-box cases, execution report, bug board আর evidence।
+
+### Real result
+- Unit 171/171, API e2e 92/92, browser 28/28। Coverage: statements 94.88%, branches 80.53%।
+  Security logic: statements 97.84%, branches 93.55% (target 90%)।
+- Bug board-এ 10টা আসল bug (1 High, 3 Medium, 6 Low), সব Closed, প্রতিটার জন্য test আছে।
+
+### কীভাবে কাজ করে (step by step)
+1. `vitest.config.cov.ts` e2e config নেয় (তাই শুধু `stocklayer_test` database ব্যবহার হয়), আর `*.spec.ts` ও `*.e2e-spec.ts` দুটোই চালায়।
+2. v8 coverage দেখে কোন line আর কোন branch (if/else-এর প্রতিটা দিক) চলেছে।
+3. Security group-এর সংখ্যা `coverage-summary.json` থেকে security file-গুলো যোগ করে বের করা হয়েছে।
+4. প্রতিটা bug-এর জন্য: কোন test ধরেছে, কী fix, কোন commit, retest result।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/vitest.config.cov.ts`, `apps/api/src/core/audit/audit.service.spec.ts`,
+  `apps/api/src/core/tenancy/tenant-prisma.service.spec.ts`, `apps/api/src/core/auth/password-tokens.spec.ts`
+- `07_Testing_QA/*.md`, `07_Testing_QA/evidence/*`
+
+### Viva questions
+1. **Black box আর white box test-এর পার্থক্য কী?**
+   Black box: ভিতরের code না দেখে শুধু input আর output দেখা (যেমন BB-03 ভুল password দিলে কী উত্তর আসে)।
+   White box: code-এর প্রতিটা path জেনে test করা (যেমন tenant middleware-এ session না থাকলে error হয় কিনা)।
+2. **Branch coverage 80% মানে কী?**
+   Code-এ যত if/else, `??`, `?:` আছে, তাদের দুই দিকের 80% অন্তত একবার test-এ চলেছে।
+3. **Coverage বেশি মানেই কি code ঠিক?**
+   না। Coverage শুধু বলে code চলেছে। তাই প্রতিটা test-এ আসল assertion আছে (status code, message, database-এ কী বদলাল)।
+4. **Tenant isolation কীভাবে test করলেন?**
+   Unit level-এ `scopeArgs` আর Prisma extension, e2e level-এ Tenant A login করে Tenant B-এর id দিয়ে read/update/delete,
+   সব 404 আর B-এর data অপরিবর্তিত। এটা BB-13।
+5. **সবচেয়ে বড় bug কোনটা ছিল?**
+   BUG-006: parallel request-এ timeout। Transaction lock ধরে রেখে audit-এর জন্য দ্বিতীয় connection চাইছিল, pool শেষ।
+   Fix: audit transaction-এর বাইরে লেখা। 10টা parallel request-এর test দিয়ে ধরা পড়েছিল।

@@ -14,8 +14,8 @@ a manual check of the running app, and a local commit. Results below are copied 
 | 4 Audit log and plan limits | Done |
 | 5 Shared UI and dashboard | Done |
 | 6 Remaining features | Done |
-| 7 Testing and QA report | In progress |
-| 8 Documents and deployment guide | Not started |
+| 7 Testing and QA report | Done |
+| 8 Documents and deployment guide | In progress |
 
 ## Phase 1: Database and seed data
 
@@ -204,3 +204,28 @@ sample widgets for Members 2 and 3, a small accessible chart, placeholder module
 3. Map BB-01, 02, 03, 04, 09, 13, 14, 15 to the real automated tests and their results.
 4. Write `07_Testing_QA/` (test strategy, black-box cases, white-box cases, execution report, coverage, bug board)
    with only real results.
+
+**Result (2026-12-25)**: Done.
+- New white-box unit tests: `audit.service.spec.ts` (10), `tenant-prisma.service.spec.ts` (tenant middleware, 13),
+  `password-tokens.spec.ts` (10). New combined coverage config `apps/api/vitest.config.cov.ts` and script
+  `npm run test:cov:all` (root).
+- Real results: typecheck 0, lint 0, unit **171/171** (16 files), API e2e **92/92** (8 files); browser 28/28 from
+  the Phase 6 run (no web change in Phase 7). Coverage run: 24 files, **263/263** passed.
+- Coverage (Vitest v8, `npm run test:cov:all`): statements **94.88%**, branches **80.53%**, functions 98.98%,
+  lines 97.62%. Security logic group: statements **97.84%**, branches **93.55%**. All targets met.
+- `07_Testing_QA/`: README, test strategy/plan, black-box cases (BB-01, 02, 03, 04, 09, 13, 14, 15 all Pass + 10
+  platform cases), white-box cases (tenant middleware, RBAC, subscription, audit, other security code), execution
+  report (QA recommendation: Ready with known issues), bug board (10 real defects, all Closed), evidence files.
+- Not done: BB-05–08, 10–12 (Members 2/3); web app has no coverage number (browser tests only); no axe scan.
+
+## Phase 8: Documents and deployment guide
+
+**Plan**
+1. `03_UI_UX`: design system (tokens, components, states), sitemap / information architecture, wireframes of key
+   screens (text/ASCII + links to the real pages), responsive rules.
+2. `04_Architecture`: architecture diagram, ERD, database notes, API reference, authentication flow, permission
+   matrix, tenant isolation strategy, error handling, logging and audit, backup and recovery.
+3. `06_Application`: README with setup, demo accounts and commands.
+4. `09_AI_Usage`: tools, prompts, outputs, with the "human verification" column left empty for the team.
+5. Deployment configuration (production build scripts, example env, Dockerfiles or platform config) and a
+   step-by-step deployment guide. Claude does not deploy.

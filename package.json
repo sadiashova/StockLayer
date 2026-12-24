@@ -19,6 +19,7 @@
     "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present",
     "test": "npm run build:shared && npm run test -w @stocklayer/api",
     "test:cov": "npm run build:shared && npm run test:cov -w @stocklayer/api",
+    "test:cov:all": "npm run build:shared && npm run test:cov:all -w @stocklayer/api",
     "test:e2e": "npm run build:shared && npm run test:e2e -w @stocklayer/api",
     "db:check": "npm run db:check -w @stocklayer/api",
     "db:migrate": "npm run db:migrate -w @stocklayer/api",
