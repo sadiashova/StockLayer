@@ -1,6 +1,12 @@
 "use client";
 
-import { LIMITED_RESOURCES, type SubscriptionOverview } from "@stocklayer/shared";
+import { useState } from "react";
+import { LIMITED_RESOURCES, type PlanInfo, type SubscriptionOverview } from "@stocklayer/shared";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
+import { api, ApiError } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { Alert } from "@/components/ui/alert";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui/card";
 import { ErrorState, LoadingState } from "@/components/ui/states";
@@ -38,12 +44,62 @@ function UsageBar({ label, used, limit }: { label: string; used: number | null; 
   );
 }
 
+type PlanAction = { plan: PlanInfo; kind: "pay" | "upgrade" | "downgrade" } | { kind: "cancel" };
+
 export default function SubscriptionPage() {
-  const { data, error, reload } = useApi<SubscriptionOverview>("/subscription");
+  const { data, error, reload, setData } = useApi<SubscriptionOverview>("/subscription");
+  const { can, refresh } = useSession();
+  const toast = useToast();
+  const [action, setAction] = useState<PlanAction | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function run() {
+    if (!action) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const next =
+        action.kind === "cancel"
+          ? await api<SubscriptionOverview>("/subscription/pending-change", { method: "DELETE" })
+          : await api<SubscriptionOverview>(action.kind === "pay" ? "/subscription/demo-payment" : "/subscription/change-plan", {
+              method: "POST",
+              body: { planCode: action.plan.code },
+            });
+      setData(next);
+      void refresh(); // banners (trial, read-only) use the session
+      toast(
+        action.kind === "pay" ? `Demo payment done: you are on the ${action.plan.name} plan.`
+        : action.kind === "upgrade" ? `Upgraded to ${action.plan.name}. The new limits apply now.`
+        : action.kind === "downgrade" ? `Downgrade to ${action.plan.name} scheduled for the end of this period.`
+        : "Scheduled change cancelled.",
+      );
+      setAction(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally {
+      setBusy(false);
+    }
+  }
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return <LoadingState rows={6} label="Loading subscription" />;
   const s = data.subscription;
   const [statusLabel, statusTone] = STATUS[s.effectiveStatus];
+  const manage = can("subscription.manage");
+  const currentPrice = data.plans.find((p) => p.code === s.planCode)?.priceMonthlyBdt ?? 0;
+  const buttonFor = (p: PlanInfo) => {
+    if (!manage) return null;
+    if (s.effectiveStatus !== "ACTIVE") {
+      return <Button className="mt-4" onClick={() => setAction({ plan: p, kind: "pay" })}>Choose {p.name} (demo payment)</Button>;
+    }
+    if (p.code === s.planCode) return null;
+    if (p.code === s.pendingPlanCode) return <p className="mt-4 text-sm text-muted">Starts {formatDate(s.pendingEffectiveAt)}</p>;
+    return p.priceMonthlyBdt > currentPrice ? (
+      <Button className="mt-4" onClick={() => setAction({ plan: p, kind: "upgrade" })}>Upgrade now</Button>
+    ) : (
+      <Button className="mt-4" variant="secondary" onClick={() => setAction({ plan: p, kind: "downgrade" })}>Downgrade at period end</Button>
+    );
+  };
 
   return (
     <>
@@ -77,6 +133,11 @@ export default function SubscriptionPage() {
                 <dt className="text-muted">Scheduled change</dt>
                 <dd>
                   {s.pendingPlanCode} on {formatDate(s.pendingEffectiveAt)}
+                  {manage && (
+                    <Button size="sm" variant="ghost" className="ml-2" onClick={() => setAction({ kind: "cancel" })}>
+                      Cancel change
+                    </Button>
+                  )}
                 </dd>
               </>
             )}
@@ -118,10 +179,38 @@ export default function SubscriptionPage() {
                   </li>
                 ))}
               </ul>
+              <div className="mt-auto">{buttonFor(p)}</div>
             </li>
           );
         })}
       </ul>
+      {manage && (
+        <p className="mt-4 text-xs text-muted">
+          Demo only: no real payment is taken. Upgrades apply immediately; downgrades start at the end of the current
+          period. If you use more than a smaller plan allows, your data is kept but you cannot add more.
+        </p>
+      )}
+      <ConfirmDialog
+        open={action !== null}
+        title={
+          !action ? "" : action.kind === "pay" ? `Pay for the ${action.plan.name} plan (demo)?`
+          : action.kind === "upgrade" ? `Upgrade to ${action.plan.name}?`
+          : action.kind === "downgrade" ? `Downgrade to ${action.plan.name}?`
+          : "Cancel the scheduled change?"
+        }
+        message={
+          !action ? "" : action.kind === "pay" ? `DEMO PAYMENT: no money is charged. Your organization becomes active on ${action.plan.name} (${formatBdt(action.plan.priceMonthlyBdt)}/month) for 30 days.`
+          : action.kind === "upgrade" ? `The ${action.plan.name} limits apply immediately (${formatBdt(action.plan.priceMonthlyBdt)}/month, demo).`
+          : action.kind === "downgrade" ? `You keep your current plan until ${formatDate(s.currentPeriodEnd)}. After that the ${action.plan.name} limits apply; existing data is kept.`
+          : "You will stay on your current plan."
+        }
+        confirmLabel={!action ? "" : action.kind === "pay" ? "Confirm demo payment" : action.kind === "upgrade" ? "Upgrade now" : action.kind === "downgrade" ? "Schedule downgrade" : "Cancel change"}
+        tone={action?.kind === "downgrade" ? "danger" : "primary"}
+        busy={busy}
+        error={actionError}
+        onConfirm={() => void run()}
+        onCancel={() => { setAction(null); setActionError(null); }}
+      />
     </>
   );
 }

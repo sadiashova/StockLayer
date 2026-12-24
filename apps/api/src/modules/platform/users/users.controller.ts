@@ -71,6 +71,14 @@ export class UsersController {
     return this.users.setStatus(auth, id, body.status);
   }
 
+  @Post(':id/unlock')
+  @RequirePermissions('users.manage')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Unlock a user who was locked after too many failed logins' })
+  unlock(@CurrentAuth() auth: AuthContext, @Param('id', IdParam()) id: string): Promise<UserSummary> {
+    return this.users.unlock(auth, id);
+  }
+
   @Post(':id/resend-invite')
   @RequirePermissions('users.manage')
   @HttpCode(HttpStatus.NO_CONTENT)

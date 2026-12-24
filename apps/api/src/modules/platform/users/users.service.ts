@@ -200,6 +200,16 @@ export class UsersService {
     });
   }
 
+  /** Clears a login lock (too many wrong passwords) before it runs out. */
+  async unlock(auth: AuthContext, id: string): Promise<UserSummary> {
+    return this.audit.track({ action: 'user.unlock', entityType: 'User', entityId: id }, async () => {
+      const target = await this.findOrThrow(id);
+      enforce(canManageUser(actorOf(auth), { id: target.id, rank: target.role?.rank ?? 0 }, 'status'));
+      const updated = await this.tenant.db.user.update({ where: { id }, data: { failedLoginCount: 0, lockedUntil: null }, include: userInclude });
+      return toUserSummary(updated);
+    });
+  }
+
   private async findOrThrow(id: string): Promise<UserRow> {
     const user = await this.tenant.db.user.findUnique({ where: { id }, include: userInclude });
     if (!user) throw Errors.notFound('User');

@@ -45,7 +45,7 @@ describe('Phase 3: tenant isolation (e2e)', () => {
     await prisma.$disconnect();
   });
 
-  it('READ: GET /users/:id of a Tenant B user is 404 (same answer as a missing id)', async () => {
+  it('BB-13 READ: GET /users/:id of a Tenant B user is 404 (same answer as a missing id)', async () => {
     const other = await a.get(`/users/${userB.id}`);
     const missing = await a.get('/users/00000000-0000-4000-8000-000000000000');
     expect(other.status).toBe(404);

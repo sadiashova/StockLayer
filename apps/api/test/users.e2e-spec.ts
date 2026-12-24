@@ -34,7 +34,7 @@ describe('Phase 3: RBAC and user management (e2e)', () => {
   });
 
   describe('permission checks on the backend (rules 4 and 5)', () => {
-    it('Viewer/Auditor can list users but cannot add one (403)', async () => {
+    it('BB-04: Viewer/Auditor can list users but cannot add one (403)', async () => {
       const viewer = await as(DT('auditor'));
       expect((await viewer.get('/users')).status).toBe(200);
       const res = await viewer.post('/users', { mode: 'invite', name: 'New Person', email: DT('new1'), roleId: await roleId('VIEWER_AUDITOR') });

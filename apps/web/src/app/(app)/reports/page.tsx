@@ -1,0 +1,90 @@
+"use client";
+
+import { useState } from "react";
+import type { SubscriptionUsageReport, UserActivityRow } from "@stocklayer/shared";
+import { Badge, Card, CardHeader, PageHeader } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { TextField } from "@/components/ui/form";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { formatDateTime } from "@/lib/format";
+import { useApi } from "@/lib/use-api";
+
+/** YYYY-MM-DD in Asia/Dhaka. */
+function dhakaDate(offsetDays = 0): string {
+  return new Date(Date.now() + 6 * 3600_000 + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
+const LABELS: Record<string, string> = { users: "Users", warehouses: "Warehouses", products: "Products" };
+
+export default function ReportsPage() {
+  const [from, setFrom] = useState(dhakaDate(-29));
+  const [to, setTo] = useState(dhakaDate());
+  const valid = Boolean(from && to && from <= to);
+  const activity = useApi<UserActivityRow[]>(valid ? "/reports/user-activity" : null, { from, to });
+  const usage = useApi<SubscriptionUsageReport>("/reports/subscription-usage");
+
+  const columns: Column<UserActivityRow>[] = [
+    { key: "name", header: "User", render: (r) => (<span><span className="font-medium">{r.name}</span><span className="block text-xs text-muted">{r.email}</span></span>) },
+    { key: "role", header: "Role", render: (r) => r.role ?? "—" },
+    { key: "status", header: "Status", render: (r) => <Badge tone={r.status === "ACTIVE" ? "success" : r.status === "INVITED" ? "info" : "danger"}>{r.status.toLowerCase()}</Badge> },
+    { key: "logins", header: "Logins", className: "text-right tabular-nums", render: (r) => r.logins },
+    { key: "failed", header: "Failed logins", className: "text-right tabular-nums", render: (r) => (r.failedLogins ? <span className="font-semibold text-danger">{r.failedLogins}</span> : 0) },
+    { key: "actions", header: "Actions", className: "text-right tabular-nums", render: (r) => r.actions },
+    { key: "last", header: "Last active", render: (r) => formatDateTime(r.lastActiveAt) },
+  ];
+
+  return (
+    <>
+      <PageHeader title="Reports" description="User activity and subscription usage. Inventory and profit reports come with Members 2 and 3." />
+      <Card>
+        <CardHeader title="User activity" description="Logins, failed logins and actions per user (days in Asia/Dhaka)." />
+        <DataTable
+          caption="User activity" columns={columns} rows={valid ? activity.data : []} rowKey={(r) => r.userId}
+          loading={activity.loading} error={activity.error} onRetry={activity.reload}
+          emptyTitle={valid ? "No users" : "Choose a valid date range"} emptyMessage={valid ? undefined : '"From" must be on or before "To".'}
+          toolbar={
+            <>
+              <div className="sm:w-44"><TextField label="From" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></div>
+              <div className="sm:w-44"><TextField label="To" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></div>
+            </>
+          }
+        />
+      </Card>
+      <Card className="mt-6">
+        <CardHeader title="Subscription usage" />
+        {usage.error ? <ErrorState message={usage.error} onRetry={usage.reload} /> : !usage.data ? <LoadingState rows={3} /> : (
+          <>
+            <p className="mb-3 text-sm">{usage.data.planName} plan · {usage.data.status.toLowerCase()}</p>
+            <table className="w-full text-sm">
+              <caption className="sr-only">Usage against plan limits</caption>
+              <thead className="text-left text-xs text-muted">
+                <tr><th scope="col" className="py-1">Resource</th><th scope="col" className="py-1 text-right">Used</th><th scope="col" className="py-1 text-right">Limit</th><th scope="col" className="py-1 text-right">Used %</th></tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {usage.data.rows.map((r) => (
+                  <tr key={r.resource}>
+                    <td className="py-2">{LABELS[r.resource] ?? r.resource}</td>
+                    <td className="py-2 text-right tabular-nums">{r.used ?? "not counted yet"}</td>
+                    <td className="py-2 text-right tabular-nums">{r.limit.toLocaleString("en-US")}</td>
+                    <td className={"py-2 text-right tabular-nums " + ((r.percent ?? 0) >= 100 ? "font-semibold text-danger" : "")}>{r.percent === null ? "—" : `${r.percent}%`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <h3 className="mb-2 mt-6 text-sm font-semibold">Plan history</h3>
+            {usage.data.planChanges.length === 0 ? <EmptyState title="No plan changes yet" /> : (
+              <ul className="divide-y divide-border text-sm">
+                {usage.data.planChanges.map((c, i) => (
+                  <li key={i} className="flex flex-wrap justify-between gap-2 py-2">
+                    <span className="font-mono text-xs">{c.action}</span>
+                    <span className="text-xs text-muted">{formatDateTime(c.at)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </Card>
+    </>
+  );
+}

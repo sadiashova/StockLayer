@@ -12,6 +12,7 @@ import { randomToken } from '../../../core/auth/tokens.js';
 import { RequestContext, type AuthContext } from '../../../core/context/request-context.js';
 import { Errors } from '../../../core/errors/app-error.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
+import { AccountService } from '../account/account.service.js';
 import { AuthService, toMeResponse, type ClientMeta } from './auth.service.js';
 
 function clientMeta(): ClientMeta {
@@ -25,6 +26,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly sessions: SessionService,
+    private readonly account: AccountService,
   ) {}
 
   @Get('csrf')
@@ -47,7 +49,10 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<MeResponse> {
     const { token } = await this.auth.register(body, clientMeta());
-    return this.startSession(token, res);
+    const me = await this.startSession(token, res);
+    // The owner gets a verification link (printed to the API console; no real email).
+    await this.account.issueVerification(me.user.id, me.user.email, me.user.name);
+    return me;
   }
 
   @Post('login')

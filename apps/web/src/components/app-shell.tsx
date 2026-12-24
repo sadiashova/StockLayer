@@ -30,9 +30,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/reports", label: "Reports", anyOf: [P.REPORTS_READ] },
   { href: "/subscription", label: "Subscription", anyOf: [P.SUBSCRIPTION_READ] },
   { href: "/settings", label: "Settings", anyOf: [P.ORG_SETTINGS_READ] },
+  { href: "/account", label: "My account", anyOf: [] },
 ];
 
-const ADMIN_NAV: NavItem[] = [{ href: "/admin", label: "Platform admin", anyOf: [] }];
+const ADMIN_NAV: NavItem[] = [
+  { href: "/admin", label: "Platform admin", anyOf: [] },
+  { href: "/admin/account", label: "My account", anyOf: [] },
+];
 
 /** Wraps every logged-in page: checks the session, shows navigation that matches the role. */
 export function AppShell({ children, area = "org" }: { children: ReactNode; area?: "org" | "admin" }) {
@@ -98,7 +102,7 @@ export function AppShell({ children, area = "org" }: { children: ReactNode; area
   const nav = (
     <nav aria-label="Main" className="flex flex-col gap-1">
       {items.map((item) => {
-        const active = pathname === item.href || pathname.startsWith(item.href + "/");
+        const active = pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href + "/"));
         return (
           <Link
             key={item.href}
@@ -169,6 +173,13 @@ export function AppShell({ children, area = "org" }: { children: ReactNode; area
           </div>
         </header>
 
+        {!me.user.emailVerified && (
+          <div className="px-4 pt-4 sm:px-6">
+            <Alert tone="info" title="Please verify your email address" action={<Link href={area === "admin" ? "/admin/account" : "/account"} className="text-sm font-medium text-primary underline">Send link</Link>}>
+              We sent you a verification link. It helps you recover your account if you forget your password.
+            </Alert>
+          </div>
+        )}
         {sub?.readOnly && (
           <div className="px-4 pt-4 sm:px-6">
             <Alert

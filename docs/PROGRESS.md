@@ -13,8 +13,8 @@ a manual check of the running app, and a local commit. Results below are copied 
 | 3 Tenant isolation and RBAC | Done |
 | 4 Audit log and plan limits | Done |
 | 5 Shared UI and dashboard | Done |
-| 6 Remaining features | In progress |
-| 7 Testing and QA report | Not started |
+| 6 Remaining features | Done |
+| 7 Testing and QA report | In progress |
 | 8 Documents and deployment guide | Not started |
 
 ## Phase 1: Database and seed data
@@ -160,3 +160,47 @@ sample widgets for Members 2 and 3, a small accessible chart, placeholder module
 - Bug found by the keyboard test and fixed: dialogs opened with focus on the close button (React autoFocus ran
   before `showModal`).
 - Not done: no automated colour-contrast audit tool (axe) was added; contrast relies on the design tokens.
+
+## Phase 6: Remaining features
+
+**Plan** (security-relevant parts first)
+1. Subscription lifecycle (pure function + lazy refresh on each request): trial → EXPIRED (read-only), demo
+   periods renew, scheduled downgrade applied at period end. Actions (Owner, `subscription.manage`): labelled
+   demo payment, upgrade (immediate), downgrade (end of period), cancel a scheduled change. Allowed while read-only.
+2. Organization suspend / reactivate and platform overview (Super Admin only, `/admin/*`, audited).
+3. Password reset and email verification with one-time links printed to the console; change password.
+4. Account page: status, email verification, own login history and activity; organization failed-login
+   monitoring with unlock.
+5. Approval service: registry of executors (built-in `user.role.change`), request / approve / deny / cancel,
+   no self-approval, race-safe decisions.
+6. Reports: user activity and subscription usage. Super Admin dashboard page.
+7. Optional items (branding, custom roles, widget customisation, CSV/PDF export): implementation plan only.
+
+**Result (2026-12-25)**: Done.
+- Built (API): subscription lifecycle (`subscription-lifecycle.ts`, applied in `SessionService.resolve`), demo payment,
+  upgrade, scheduled downgrade + cancel; `/admin/*` overview, organizations, suspend (reason required) /
+  reactivate, failed logins; password reset request/confirm, email verification send/confirm, change password,
+  own activity; organization failed-login list; approvals (registry, request, approve/reject with claim,
+  cancel, options endpoint); reports (user activity, subscription usage).
+- Built (web): `/admin` dashboard, `/account` (both areas), `/approvals`, `/reports`, `/forgot-password`,
+  `/reset-password`, `/verify-email`, subscription actions with confirm dialogs, failed-logins card with Unlock
+  on `/users`, email-verification banner.
+- Real test results (`check.sh` with BROWSER=1): typecheck 0 errors, lint 0, unit **138/138** (13 files),
+  API e2e **92/92** (8 files), browser **28/28** (incl. BB-15 suspend confirmation and BB-14 phone checks).
+- Bugs found and fixed in this phase: an Inventory Manager could not fill the role-change request form (no
+  `users.read`) → options endpoint (D57); duplicate table heading read by screen readers → `aria-label` only.
+- Optional items: plan only, see `docs/OPTIONAL_FEATURES_PLAN.md`.
+- Approval example for teammates: `docs/FOR_TEAMMATES.md` section 9.
+- Known limits: emails are console-only (D36); the lifecycle runs only when the organization makes a request
+  (D51), so the Super Admin list can show a trial as TRIALING until its next request; demo payment is a
+  simulation (D52).
+
+## Phase 7: Testing and QA report
+
+**Plan**
+1. White-box unit tests for the remaining security services: audit service (all branches), plus check that
+   tenant scoping (`scope-args`), RBAC guards, subscription lifecycle and role rules are covered.
+2. Combined coverage of unit + API e2e (`npm run test:cov:all -w apps/api`, Vitest v8) against the test database.
+3. Map BB-01, 02, 03, 04, 09, 13, 14, 15 to the real automated tests and their results.
+4. Write `07_Testing_QA/` (test strategy, black-box cases, white-box cases, execution report, coverage, bug board)
+   with only real results.

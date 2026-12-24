@@ -58,3 +58,8 @@ export interface DashboardSummary {
   recentActivity: AuditLogEntry[] | null;
   gettingStarted: { key: string; label: string; done: boolean; href: string }[];
 }
+
+export const choosePlanSchema = z.object({
+  planCode: z.enum(['STARTER', 'GROWTH', 'BUSINESS'], { error: 'Choose a plan.' }),
+});
+export type ChoosePlanInput = z.infer<typeof choosePlanSchema>;

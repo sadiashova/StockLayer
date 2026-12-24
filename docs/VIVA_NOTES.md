@@ -232,3 +232,49 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
    chart-এর table view, skip link, reduced motion, আর light/dark theme token।
 5. **DataTable server-side pagination কেন?**
    হাজার হাজার row browser-এ না এনে API থেকে শুধু এক page আনা হয়। Search, filter আর sort-ও database-এ হয়।
+
+## Phase 6: Subscription lifecycle, approvals, admin and account security
+
+### কী বানানো হয়েছে
+- **Subscription**: 14 দিনের trial (Growth limit), শেষের 3 দিন আগে reminder banner, "Demo payment" button (কোনো টাকা কাটে না),
+  upgrade (সাথে সাথে), downgrade (period শেষে), pending downgrade cancel। Trial শেষ হলে organization read-only।
+- **Approvals**: একজন request করে, অন্য একজন approve বা reject করে। নিজের request নিজে approve করা যায় না।
+  Built-in example: "Change a user's role"। Member 2/3 নিজেদের type register করবে।
+- **Super Admin** (`/admin`): সব organization-এর list, suspend (reason লাগবে + confirm dialog), reactivate, failed logins, admin actions।
+- **Account**: password reset (link console-এ print হয়), email verification, password change, নিজের activity history।
+- **Security monitoring**: users page-এ failed logins আর locked account unlock।
+- **Reports**: user activity report (date range) আর subscription usage report।
+
+### কীভাবে কাজ করে (step by step)
+1. প্রতিটা request-এ `SessionService.resolve` subscription দেখে: trial শেষ? → EXPIRED। Paid period শেষ? → renew,
+   আর downgrade থাকলে তখন apply। এটা pure function `dueLifecycleChanges()` ঠিক করে, তাই unit test করা সহজ।
+2. EXPIRED হলে `ReadOnlyGuard` সব write request আটকায় (`SUBSCRIPTION_READ_ONLY`), শুধু plan বেছে নেওয়া আর demo payment চলে।
+3. Approval: `POST /approvals` → payload Zod দিয়ে check, তারপর PENDING। Approver `POST /approvals/:id/decision` দিলে
+   `canDecide()` দেখে requester নিজে কিনা। তারপর `updateMany where status=PENDING` দিয়ে claim করে (দুজন একসাথে চাপলে একজনই জেতে)।
+   Approve হলে executor approver-এর permission দিয়ে কাজটা করে; fail হলে request আবার PENDING হয়।
+4. Suspend: Super Admin reason লিখে confirm করে → organization SUSPENDED, তার সব session মুছে যায়, audit row লেখা হয়।
+   ওই org-এর কেউ login করলে পরিষ্কার message পায়।
+5. Password reset: email দিলে সবসময় 204 (email আছে কিনা বলে না)। Link-এর token hash হিসেবে DB-তে থাকে, 1 ঘণ্টা valid, একবারই চলে।
+   নতুন password set হলে সব session বাতিল।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/modules/platform/subscription/subscription-lifecycle.ts`, `subscription.service.ts`
+- `apps/api/src/modules/platform/approvals/approval-registry.ts`, `approvals.service.ts`
+- `apps/api/src/modules/platform/admin/admin.controller.ts`
+- `apps/api/src/modules/platform/account/account.service.ts`
+- `apps/api/src/modules/platform/reports/reports.controller.ts`
+- Web: `(admin)/admin/page.tsx`, `(app)/approvals`, `(app)/reports`, `(app)/subscription`, `(auth)/forgot-password`, `reset-password`, `verify-email`
+- Tests: `test/phase6.e2e-spec.ts`, `subscription-lifecycle.spec.ts`, `approval-registry.spec.ts`, `apps/web/e2e/phase6.spec.ts`
+
+### Viva questions
+1. **Trial শেষ হলে কে subscription EXPIRED করে? Cron job আছে?**
+   না। পরের request-এ `SessionService` pure function দিয়ে দেখে কী বাকি আছে, তারপর `updatedAt` মিলিয়ে update করে।
+   তাই দুটো request একসাথে এলেও একবারই apply হয়।
+2. **কেউ নিজের request নিজে approve করতে পারে না, এটা কোথায় check হয়?**
+   Backend-এ `canDecide()` function-এ (requesterId === deciderId হলে না)। UI button লুকানো শুধু সুবিধা; test API call দিয়ে check করে।
+3. **দুজন approver একসাথে approve চাপলে কী হয়?**
+   `updateMany where status = PENDING` একটাই row বদলাতে পারে। যে আগে পায় সে জেতে, অন্যজন 409 পায়।
+4. **Password reset-এ email না থাকলেও 204 কেন?**
+   যাতে attacker জানতে না পারে কোন email-এর account আছে (account enumeration বন্ধ)।
+5. **Super Admin কি সাধারণ API দিয়ে অন্য org-এর data পড়তে পারে?**
+   না। Tenant client Super Admin-এর জন্য কাজ করে না। শুধু আলাদা `/admin` endpoint আছে, সব action audit হয়।

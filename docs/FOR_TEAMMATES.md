@@ -372,7 +372,52 @@ function LowStockWidget() {
 
 ---
 
-## 9. Testing your module
+## 9. Approvals (a second person must approve)
+
+Use the shared approval workflow for actions that need a second person (large stock adjustment, transfer
+approval, PO approval). The requester can **never** approve their own request; deciding is race-safe; the
+action runs with the **approver's** permissions. Requests and decisions are audited automatically, and they
+appear on the Approvals page and in the dashboard's "Pending approvals" tile.
+
+```ts
+// apps/api/src/modules/inventory/transfers.service.ts
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { z } from 'zod';
+import { ApprovalsService } from '../platform/approvals/approvals.service.js';
+import { Errors } from '../../core/errors/app-error.js';
+
+@Injectable()
+export class TransfersService implements OnModuleInit {
+  constructor(private readonly approvals: ApprovalsService, private readonly tenant: TenantPrismaService) {}
+
+  onModuleInit() {
+    this.approvals.registerExecutor({
+      type: 'transfer.approve',
+      label: 'Approve a stock transfer',
+      decidePermission: 'transfers.approve',            // besides approvals.decide
+      schema: z.object({ transferId: z.uuid() }),
+      validate: async (p) => {                           // at request time, tenant-scoped
+        const t = await this.tenant.db.transfer.findUnique({ where: { id: p.transferId } });
+        if (!t) throw Errors.validation({ 'payload.transferId': 'Choose a transfer from the list.' });
+      },
+      describe: async (p) => {
+        const t = await this.tenant.db.transfer.findUnique({ where: { id: p.transferId } });
+        return t ? `Transfer ${t.reference} (${t.quantity} units)` : 'A removed transfer';
+      },
+      execute: async (p, approver) => {                  // runs only after another person approved
+        await this.completeTransfer(p.transferId, approver);
+      },
+    });
+  }
+}
+```
+
+Import `PlatformModule` in your module to inject `ApprovalsService` (it is exported).
+To create a request from your own screen, call `POST /api/v1/approvals` with
+`{ type: 'transfer.approve', payload: { transferId }, reason }`, or send users to `/approvals`.
+If `execute` throws (e.g. stock changed meanwhile), the request goes back to PENDING with the reason shown.
+
+## 10. Testing your module
 
 - API e2e tests run against `stocklayer_test` only (`npm run test:e2e`). Use the helpers in `apps/api/test/support/`:
   `createTestApp()`, `TestClient` (keeps cookies and sends CSRF), `resetDatabase()`, and `seedDemo()`.

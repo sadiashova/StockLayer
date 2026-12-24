@@ -3,10 +3,10 @@
 import { useState } from "react";
 import {
   USER_STATUSES, createUserSchema, zodFieldErrors,
-  type Paginated, type RolesResponse, type RoleSummary, type UserSummary,
+  type OrgFailedLoginUser, type Paginated, type RolesResponse, type RoleSummary, type UserSummary,
 } from "@stocklayer/shared";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, PageHeader } from "@/components/ui/card";
+import { Badge, Card, CardHeader, PageHeader } from "@/components/ui/card";
 import { DataTable, SearchBox, type Column } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { SelectField, TextField } from "@/components/ui/form";
@@ -185,6 +185,8 @@ export default function UsersPage() {
         />
       </Card>
 
+      {canManage && <FailedLoginsCard onUnlocked={users.reload} />}
+
       {adding && (
         <AddUserDialog
           roles={(roles.data?.roles ?? []).filter((r) => r.assignable)}
@@ -343,5 +345,54 @@ function ChangeRoleDialog({ user, roles, onClose, onChanged }: { user: UserSumma
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** Failed-login monitoring for admins: who is being guessed at, and unlock locked accounts. */
+function FailedLoginsCard({ onUnlocked }: { onUnlocked: () => void }) {
+  const toast = useToast();
+  const list = useApi<OrgFailedLoginUser[]>("/security/failed-logins");
+
+  async function unlock(u: OrgFailedLoginUser) {
+    try {
+      await api(`/users/${u.userId}/unlock`, { method: "POST" });
+      toast(`${u.name} is unlocked and can log in again.`);
+      list.reload();
+      onUnlocked();
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Could not unlock.", "danger");
+    }
+  }
+
+  return (
+    <Card className="mt-6">
+      <CardHeader title="Failed logins (last 7 days)" description="After 5 wrong passwords in a row an account is locked for 15 minutes. You can unlock it earlier." />
+      {list.error ? (
+        <p className="text-sm text-danger">{list.error}</p>
+      ) : !list.data ? (
+        <p className="text-sm text-muted">Loading…</p>
+      ) : list.data.length === 0 ? (
+        <p className="text-sm text-muted">No failed logins. All good.</p>
+      ) : (
+        <ul className="divide-y divide-border text-sm">
+          {list.data.map((u) => (
+            <li key={u.userId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span>
+                <span className="font-medium">{u.name}</span> <span className="text-xs text-muted">{u.email}</span>
+                <span className="block text-xs text-muted">
+                  {u.failures7d} failed · last {formatDateTime(u.lastFailureAt)}
+                  {u.lockedUntil ? ` · locked until ${formatDateTime(u.lockedUntil)}` : ""}
+                </span>
+              </span>
+              {u.lockedUntil && (
+                <Button size="sm" variant="secondary" onClick={() => void unlock(u)} aria-label={`Unlock ${u.name}`}>
+                  Unlock
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

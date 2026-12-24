@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthContext } from '../context/request-context.js';
 import { describeSubscription } from '../../modules/platform/subscription/subscription-state.js';
+import { dueLifecycleChanges } from '../../modules/platform/subscription/subscription-lifecycle.js';
+import { AuditService } from '../audit/audit.service.js';
 import { SESSION_TTL_MS } from './cookies.js';
 import { randomToken, sha256 } from './tokens.js';
 
@@ -22,7 +24,10 @@ const TOUCH_EVERY_MS = 5 * 60 * 1000;
  */
 @Injectable()
 export class SessionService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
 
   async create(userId: string, meta: { ip: string | null; userAgent: string | null }): Promise<string> {
     const token = randomToken();
@@ -74,6 +79,7 @@ export class SessionService {
 
     const { user } = session;
     const org = user.organization;
+    if (org?.subscription) org.subscription = await this.applyDueLifecycle(org.subscription, now);
     // A role must belong to the user's own organization; anything else is treated as no permissions.
     const roleIsValid = !!user.role && !!org && user.role.organizationId === org.id;
     const auth: AuthContext = {
@@ -101,5 +107,36 @@ export class SessionService {
     if (user.status !== 'ACTIVE') return { ok: false, reason: 'USER_DEACTIVATED', auth };
     if (!user.isSuperAdmin && org?.status === 'SUSPENDED') return { ok: false, reason: 'ORG_SUSPENDED', auth };
     return { ok: true, auth };
+  }
+
+  /**
+   * Lazy subscription lifecycle: when a trial or period has ended, store the new
+   * state before this request is checked (so read-only starts on time).
+   * The update only applies if nobody changed the row meanwhile.
+   */
+  private async applyDueLifecycle<S extends { id: string; organizationId: string; status: 'TRIALING' | 'ACTIVE' | 'EXPIRED'; updatedAt: Date; planId: string; trialEndsAt: Date | null; currentPeriodStart: Date | null; currentPeriodEnd: Date | null; pendingPlanId: string | null; pendingEffectiveAt: Date | null }>(
+    sub: S,
+    now: Date,
+  ): Promise<S> {
+    const patch = dueLifecycleChanges(sub, now);
+    if (!patch) return sub;
+    const done = await this.prisma.subscription.updateMany({
+      where: { id: sub.id, updatedAt: sub.updatedAt },
+      data: patch.data,
+    });
+    if (done.count === 1) {
+      for (const event of patch.events) {
+        await this.audit.log({
+          action: `subscription.${event}`,
+          entityType: 'Subscription',
+          entityId: sub.id,
+          organizationId: sub.organizationId,
+          actorUserId: null,
+          metadata: { reason: 'automatic (time passed)' },
+        });
+      }
+    }
+    const fresh = await this.prisma.subscription.findUnique({ where: { id: sub.id }, include: { plan: true, pendingPlan: true } });
+    return (fresh as unknown as S | null) ?? sub;
   }
 }

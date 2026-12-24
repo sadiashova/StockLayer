@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { RequestContext } from '../context/request-context.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { scopeArgs } from './scope-args.js';
+import { scopeArgs, TenantScopeError } from './scope-args.js';
 
 function buildTenantClient(prisma: PrismaService) {
   return prisma.$extends({
@@ -42,3 +42,16 @@ export class TenantPrismaService {
 
 /** The `tx` inside `this.tenant.db.$transaction(async (tx) => ...)`: tenant-scoped too. */
 export type TenantTx = Parameters<Extract<Parameters<TenantClient['$transaction']>[0], (...args: never[]) => unknown>>[0];
+
+/**
+ * The logged-in organization's id (from the verified session only).
+ * Prisma's types ask for `organizationId` on create; pass this. The tenant
+ * client would set the same value anyway and overrides anything else.
+ *
+ *   this.tenant.db.product.create({ data: { organizationId: currentOrganizationId(), sku, name } })
+ */
+export function currentOrganizationId(): string {
+  const id = RequestContext.auth()?.organizationId;
+  if (!id) throw new TenantScopeError('Tenant context missing: no logged-in organization.');
+  return id;
+}

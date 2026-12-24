@@ -53,7 +53,6 @@ export function DataTable<T>({
   sort, dir = "asc", onSortChange, loading, error, onRetry, toolbar,
   emptyTitle = "Nothing here yet", emptyMessage, emptyAction,
 }: DataTableProps<T>) {
-  const captionId = useId();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
@@ -67,7 +66,7 @@ export function DataTable<T>({
       <>
         {/* Desktop / tablet: a real table */}
         <div className="hidden overflow-x-auto rounded-lg border border-border md:block">
-          <table className="w-full text-left text-sm" aria-labelledby={captionId} aria-busy={loading || undefined}>
+          <table className="w-full text-left text-sm" aria-label={caption} aria-busy={loading || undefined}>
             <thead className="bg-surface-2 text-xs uppercase tracking-wide text-muted">
               <tr>
                 {columns.map((c) => {
@@ -131,9 +130,6 @@ export function DataTable<T>({
 
   return (
     <div className="flex flex-col gap-4">
-      <h2 id={captionId} className="sr-only">
-        {caption}
-      </h2>
       {toolbar && <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">{toolbar}</div>}
       {onSortChange && (
         <div className="md:hidden">

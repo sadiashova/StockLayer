@@ -14,3 +14,4 @@ export * from './schemas.js';
 export * from './api-types.js';
 export * from './management.js';
 export * from './audit-subscription.js';
+export * from './admin-account.js';
