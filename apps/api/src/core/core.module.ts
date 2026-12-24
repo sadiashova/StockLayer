@@ -1,0 +1,26 @@
+import { Global, Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { AuditService } from './audit/audit.service.js';
+import { AccessGuard, AuthGuard, CsrfGuard, ReadOnlyGuard } from './auth/guards.js';
+import { SessionService } from './auth/session.service.js';
+import { AllExceptionsFilter } from './errors/all-exceptions.filter.js';
+
+/**
+ * Shared security building blocks, available everywhere.
+ * The guards are global: they run on every route of every module (also
+ * Member 2's and Member 3's), in the order they are listed here.
+ */
+@Global()
+@Module({
+  providers: [
+    SessionService,
+    AuditService,
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: AccessGuard },
+    { provide: APP_GUARD, useClass: ReadOnlyGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+  ],
+  exports: [SessionService, AuditService],
+})
+export class CoreModule {}

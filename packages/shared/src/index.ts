@@ -10,3 +10,5 @@ export * from './permissions.js';
 export * from './roles.js';
 export * from './plans.js';
 export * from './org-options.js';
+export * from './schemas.js';
+export * from './api-types.js';

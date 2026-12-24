@@ -1,8 +1,10 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './core/config/env.validation.js';
+import { CoreModule } from './core/core.module.js';
 import { PrismaModule } from './core/prisma/prisma.module.js';
 import { HealthController } from './health/health.controller.js';
+import { PlatformModule } from './modules/platform/platform.module.js';
 
 @Module({
   imports: [
@@ -14,6 +16,9 @@ import { HealthController } from './health/health.controller.js';
       validate: validateEnv,
     }),
     PrismaModule,
+    CoreModule,
+    PlatformModule,
+    // Member 2 and Member 3: import your modules here (see docs/FOR_TEAMMATES.md).
   ],
   controllers: [HealthController],
 })

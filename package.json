@@ -23,7 +23,8 @@
     "db:check": "npm run db:check -w @stocklayer/api",
     "db:migrate": "npm run db:migrate -w @stocklayer/api",
     "db:deploy": "npm run db:deploy -w @stocklayer/api",
-    "db:seed": "npm run build:shared && npm run db:seed -w @stocklayer/api"
+    "db:seed": "npm run build:shared && npm run db:seed -w @stocklayer/api",
+    "test:browser": "npm run build:shared && npm run test:e2e -w @stocklayer/web"
   },
   "devDependencies": {
     "concurrently": "^9.2.0"

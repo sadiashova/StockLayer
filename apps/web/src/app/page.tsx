@@ -1,14 +1,24 @@
-import { HealthStatus } from "./health-status";
+"use client";
 
-// Temporary setup page (Phase 0). Replaced by login and dashboard in Phase 2 and Phase 5.
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { Spinner } from "@/components/ui/spinner";
+import { useSession } from "@/lib/session";
+
+/** Sends the visitor to the right place: login, the dashboard, or the platform admin area. */
 export default function Home() {
+  const { state, me } = useSession();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (state.status === "unauthenticated" || state.status === "blocked" || state.status === "error") router.replace("/login");
+    if (me) router.replace(me.user.isSuperAdmin ? "/admin" : "/dashboard");
+  }, [state.status, me, router]);
+
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 p-8">
-      <div>
-        <h1 className="text-3xl font-semibold">StockLayer</h1>
-        <p className="mt-2 text-sm opacity-70">Setup check: is the API reachable and can it reach PostgreSQL?</p>
-      </div>
-      <HealthStatus />
-    </main>
+    <div className="flex min-h-screen items-center justify-center text-muted" aria-busy="true">
+      <Spinner className="h-6 w-6" />
+      <span className="sr-only">Loading</span>
+    </div>
   );
 }

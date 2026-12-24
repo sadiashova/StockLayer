@@ -41,3 +41,36 @@ a manual check of the running app, and a local commit. Results below are copied 
 - Bug found by tests and fixed: Viewer/Auditor had `audit.read` twice (duplicate RolePermission).
 - No new endpoints or screens in this phase (nothing new to check in the browser).
 - Known problems: none.
+
+## Phase 2: Onboarding and login
+
+**Plan**
+- Core: request context (AsyncLocalStorage), one JSON error format + global filter, Zod validation pipe,
+  shared Zod schemas in `packages/shared` (web forms and API use the same rules).
+- Sessions: random token in an httpOnly `sl_session` cookie (SameSite=Lax, Secure in production),
+  SHA-256 hash in `Session`, 12-hour lifetime. CSRF: double-submit `sl_csrf` cookie + `X-CSRF-Token` header
+  on every POST/PUT/PATCH/DELETE.
+- Global guards in order: CSRF → Auth (loads session, checks user and organization status on every
+  request) → Access (deny by default: every route needs @Public, @Authenticated, @RequirePermissions or @SuperAdminOnly).
+- Endpoints: GET /auth/csrf, POST /auth/register, POST /auth/login, POST /auth/logout, GET /auth/me.
+- Login protection: same message for unknown email and wrong password, dummy hash for timing,
+  max 5 failures per email and 20 per IP in 15 minutes, account lock for 15 minutes after 5 failures in a row.
+- Audit service (basic) used for register/login/logout; extended in Phase 4.
+- Web: design tokens + basic UI components, login page, 3-step onboarding wizard, protected dashboard placeholder.
+- Tests: unit (schemas, guards, subscription state), e2e (register, duplicate org email, login, logout, CSRF, rate limit).
+
+**Result (Phase 2)**
+- Built (API): request context, error filter (one JSON error shape), Zod validation pipe, sessions
+  (httpOnly cookie + SHA-256 in DB), CSRF double-submit guard, AuthGuard (user + org status on every request),
+  AccessGuard (deny by default), ReadOnlyGuard (expired trial), AuditService (`log` + `track`),
+  endpoints `GET /auth/csrf`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`,
+  login rate limit (5/email, 20/IP per 15 min) and 15-minute lock after 5 failures in a row, Swagger at `/api/docs`.
+- Built (web): design tokens (light/dark), Button, TextField, SelectField, CheckboxField, Alert, Card,
+  Badge, Toast, Skeleton, theme toggle with saved preference, API client with CSRF, session provider,
+  login page, 3-step onboarding wizard, protected app shell with role-based menu, trial reminder banner.
+- Browser tests (Playwright) run on their own stack (API :4100, web :3100) against `stocklayer_test` only.
+- Real results: typecheck exit 0, lint exit 0, unit `68 passed (68)`, API e2e `22 passed (22)`,
+  browser `7 passed`.
+- Problems met and fixed: Playwright could not find "Password" by exact label because the required "*" is
+  inside the label (tests now use the accessible name); ESLint was scanning the browser-test build folder (now ignored).
+- Not done in this phase: forgot-password page (Phase 6; the link exists), full dashboard (Phase 5).

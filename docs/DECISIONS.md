@@ -20,3 +20,12 @@ were given by the user; "Demo assumption" rows are values not in the brief.
 | D13 | Demo accounts use `.test` email domains and one public demo password `Demo@StockLayer1`. | The brief asks for demo credentials in the README; `.test` is a reserved domain, so no real person receives mail. |
 | D14 | The seed is **idempotent** and never deletes; existing demo organizations are skipped. | The main database must only change through normal migrations and additive seeds. |
 | D15 | Repo-local Git author name "StockLayer Member 1". | `user.name` was not set and the student's real name must not be guessed. Change it with `git config user.name "Your Name"`. |
+| D16 | Next.js **Cache Components** turned off; pages load data in the browser via `/api`. | The API is the source of truth and pages are user-specific; this keeps the frontend simple to explain. |
+| D17 | Sessions in the database (not JWT), 12-hour lifetime, `SameSite=Lax`, `Secure` in production. | Rule 8: suspension/deactivation must work on the next request; a JWT would stay valid until it expires. |
+| D18 | CSRF: double-submit token (`sl_csrf` cookie + `X-CSRF-Token` header) on every write, including login/register. | Rule 6; SameSite=Lax is a second layer. |
+| D19 | Login limits: 5 failures per email and 20 per IP in 15 minutes (HTTP 429, same message for unknown emails), and a 15-minute lock after 5 failures in a row. | Rule 7. Trade-off: someone could lock a known email for 15 minutes; acceptable for the MVP and documented. |
+| D20 | A deactivated user or suspended organization gets a specific message **only after the correct password**. | With a wrong password the answer is always the general one, so accounts cannot be discovered. |
+| D21 | Registration tells the user when the **owner email** already has an account. | Needed for a usable form (BB-02 asks for meaningful errors); a small enumeration risk, limited by the login rate limits. |
+| D22 | Emails are stored lower-case and trimmed. | `Info@X.test` and `info@x.test` are the same organization (prevents duplicates). |
+| D23 | Browser tests start their own API (:4100) and web (:3100) servers on `stocklayer_test`, with a separate Next build folder. | Tests must never change the main database or the developer's running app. |
+| D24 | Playwright browsers are installed inside `node_modules` (`PLAYWRIGHT_BROWSERS_PATH=0`). | Nothing is installed outside the project folder. |
