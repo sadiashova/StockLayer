@@ -71,7 +71,7 @@ Code: `core/audit/audit.service.ts`.
 | WB-5.1 | Argon2id hash; right/wrong password; missing or corrupt hash → false (no throw); dummy hash for unknown emails | `password-tokens.spec.ts` | Pass |
 | WB-5.2 | Random tokens, SHA-256, HMAC, constant-time compare (equal, different, different length) | `password-tokens.spec.ts` | Pass |
 | WB-5.3 | One-time links: used once, expired refused, older links invalidated | e2e `phase6` reset tests, `users` invite tests | Pass |
-| WB-5.4 | Environment validation refuses a missing DATABASE_URL, the placeholder password, a short or placeholder SESSION_SECRET and an invalid port | `env.validation.spec.ts` | Pass |
+| WB-5.4 | Environment validation refuses a missing DATABASE_URL, the placeholder password, a short or placeholder SESSION_SECRET, an invalid port, and an unsafe `TRUST_PROXY` (`true`, `*`, bad IP/CIDR; added in Phase 8) | `env.validation.spec.ts` | Pass |
 | WB-5.5 | Error filter hides internal details (Prisma not-found → 404, unique → 409 without DB details; unexpected errors → general message) | `all-exceptions.filter.spec.ts` | Pass |
 
 ## Coverage (tool: Vitest 5.1.2 + @vitest/coverage-v8; command `npm run test:cov:all`)

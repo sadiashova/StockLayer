@@ -8,7 +8,7 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get<ConfigService<AppEnv, true>>(ConfigService);
 
-  configureApp(app, { swagger: true });
+  configureApp(app, { swagger: true, trustProxy: config.get('TRUST_PROXY', { infer: true }) });
   app.enableShutdownHooks();
 
   const port = config.get('API_PORT', { infer: true });

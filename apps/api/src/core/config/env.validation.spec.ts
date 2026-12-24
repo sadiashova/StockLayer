@@ -34,4 +34,17 @@ describe('validateEnv', () => {
   it('rejects an invalid port', () => {
     expect(() => validateEnv({ ...valid, API_PORT: 'abc' })).toThrow(/API_PORT/);
   });
+
+  it('trusts only loopback proxies by default', () => {
+    expect(validateEnv(valid).TRUST_PROXY).toBe('loopback');
+    expect(validateEnv({ ...valid, TRUST_PROXY: '  ' }).TRUST_PROXY).toBe('loopback');
+  });
+
+  it.each(['loopback, uniquelocal', '10.0.0.0/8', '172.18.0.2', 'fd00::/8, loopback'])('accepts TRUST_PROXY=%s', (value) => {
+    expect(() => validateEnv({ ...valid, TRUST_PROXY: value })).not.toThrow();
+  });
+
+  it.each(['true', '*', '1', 'everyone', 'loopback; rm -rf', '10.0.0.0/40', '10.0.0.0/8/1'])('refuses TRUST_PROXY=%s (clients could fake their IP)', (value) => {
+    expect(() => validateEnv({ ...valid, TRUST_PROXY: value })).toThrow(/TRUST_PROXY/);
+  });
 });

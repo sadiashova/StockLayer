@@ -8,11 +8,12 @@ import { requestContextMiddleware } from './core/context/request-context.js';
 /**
  * Everything that must be the same in the real server (main.ts) and in the e2e tests.
  */
-export function configureApp(app: INestApplication, options: { swagger?: boolean } = {}): void {
+export function configureApp(app: INestApplication, options: { swagger?: boolean; trustProxy?: string } = {}): void {
   const express = app.getHttpAdapter().getInstance() as Express;
-  // The web app forwards /api/* from Next.js on the same machine; trust only that local hop
-  // so req.ip is the browser's address (used for login rate limits and audit).
-  express.set('trust proxy', 'loopback');
+  // The web app forwards /api/* from Next.js; trust only that hop (loopback by default, or the
+  // TRUST_PROXY ranges in production, e.g. a Docker network) so req.ip is the browser's address
+  // (used for login rate limits and audit).
+  express.set('trust proxy', options.trustProxy ?? 'loopback');
   express.disable('x-powered-by');
 
   app.use(cookieParser());

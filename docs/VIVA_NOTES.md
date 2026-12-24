@@ -318,3 +318,41 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 5. **সবচেয়ে বড় bug কোনটা ছিল?**
    BUG-006: parallel request-এ timeout। Transaction lock ধরে রেখে audit-এর জন্য দ্বিতীয় connection চাইছিল, pool শেষ।
    Fix: audit transaction-এর বাইরে লেখা। 10টা parallel request-এর test দিয়ে ধরা পড়েছিল।
+
+## Phase 8: Documents and deployment
+
+### কী করা হয়েছে
+- `03_UI_UX`: design system (রং, contrast মাপা হয়েছে, component, pattern), sitemap, wireframe।
+- `04_Architecture`: architecture diagram, ERD, API reference, security design (auth flow, permission matrix,
+  tenant isolation, error handling, logging), backup/recovery plan।
+- `06_Application`: setup guide, demo account, deployment guide। `09_AI_Usage`: AI কোথায় কীভাবে ব্যবহার হয়েছে।
+- Deployment file: `Dockerfile`, `deploy/docker-compose.yml` (PostgreSQL + API + web + Caddy HTTPS)।
+- নতুন setting `TRUST_PROXY`: Docker-এর ভিতরে browser-এর আসল IP বোঝার জন্য।
+
+### কীভাবে কাজ করে (deployment, step by step)
+1. Caddy internet থেকে HTTPS request নেয় (certificate নিজেই আনে), web container-এ পাঠায়।
+2. Web (Next.js) page দেখায়, আর `/api/*` request private network দিয়ে API container-এ পাঠায়।
+3. API শুধু private network-এ, database-ও তাই। Internet থেকে সরাসরি যাওয়া যায় না।
+4. Production-এ cookie `Secure`, তাই HTTPS ছাড়া login হবে না। এজন্য Caddy দরকার।
+5. `TRUST_PROXY=loopback, uniquelocal` মানে শুধু Docker network-এর proxy-কে বিশ্বাস করা হয়। `true` দিলে যে কেউ
+   fake IP পাঠিয়ে login limit এড়াতে পারত, তাই সেটা refuse করা হয়।
+
+### গুরুত্বপূর্ণ file
+- `Dockerfile`, `deploy/docker-compose.yml`, `deploy/Caddyfile`, `06_Application/DEPLOYMENT.md`
+- `apps/api/src/core/config/env.validation.ts` (`TRUST_PROXY`), `apps/api/src/app.setup.ts`
+- `04_Architecture/*.md`, `03_UI_UX/*.md`
+
+### Viva questions
+1. **Architecture-টা এক লাইনে বলুন।**
+   Browser → (HTTPS) Caddy → Next.js web → (private) NestJS API → PostgreSQL। সব tenant একটা database শেয়ার করে,
+   কিন্তু প্রতিটা row-তে `organizationId` আর একটা shared data layer সব query filter করে।
+2. **Browser কেন সরাসরি API call করে না?**
+   Same origin থাকলে httpOnly cookie সহজে কাজ করে, CORS লাগে না, আর API internet-এ খোলা থাকে না।
+3. **Backup কীভাবে নেবেন আর restore কীভাবে?**
+   `pg_dump -Fc` দিয়ে প্রতিদিন dump, একটা copy server-এর বাইরে। Restore আগে আলাদা database-এ practice করে,
+   তারপর API বন্ধ করে `pg_restore`, তারপর health check আর login দিয়ে যাচাই।
+4. **Permission matrix কোথা থেকে এসেছে? Document আর code মিলবে কীভাবে?**
+   `packages/shared/src/roles.ts` থেকে script দিয়ে generate করা, তাই code-এর সাথে হুবহু এক।
+5. **কী এখনো বাকি বা ঝুঁকি?**
+   আসল email আর payment নেই (demo), Docker image এখনো build করে দেখা হয়নি, শুধু Super Admin বানানোর আলাদা command নেই,
+   আর inventory/procurement Member 2/3-এর কাজ।

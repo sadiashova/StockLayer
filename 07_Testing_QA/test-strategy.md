@@ -37,7 +37,7 @@ Security is tested first and most deeply (target: 90% coverage of security logic
 
 - `stocklayer_test` database only. API e2e resets it before the run (a helper refuses any database not ending
   in `_test`); Playwright resets it once and seeds the demo data.
-- Demo data: Dhaka Traders (Growth trial), Chattogram Wholesale (Growth paid), Rajshahi Mini Mart (Starter, full),
+- Demo data: Dhaka Traders Ltd (Growth, paid), Chattogram Wholesale (Growth trial ending in 2 days), Rajshahi Mini Mart (Starter, all 3 seats used),
   plus the Super Admin.
 - Browser tests run on their own ports (API 4100, web 3100), so they never touch a running dev server.
 

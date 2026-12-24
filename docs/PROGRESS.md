@@ -15,7 +15,7 @@ a manual check of the running app, and a local commit. Results below are copied 
 | 5 Shared UI and dashboard | Done |
 | 6 Remaining features | Done |
 | 7 Testing and QA report | Done |
-| 8 Documents and deployment guide | In progress |
+| 8 Documents and deployment guide | Done |
 
 ## Phase 1: Database and seed data
 
@@ -229,3 +229,29 @@ sample widgets for Members 2 and 3, a small accessible chart, placeholder module
 4. `09_AI_Usage`: tools, prompts, outputs, with the "human verification" column left empty for the team.
 5. Deployment configuration (production build scripts, example env, Dockerfiles or platform config) and a
    step-by-step deployment guide. Claude does not deploy.
+
+**Result (2026-12-25)**: Done.
+- `03_UI_UX/`: design system (tokens with measured contrast, components, patterns), sitemap, wireframes.
+- `04_Architecture/`: architecture, ERD + database notes, API reference (all 45 platform endpoints), security design
+  (auth flow, generated permission matrix, tenant isolation, error handling, logging/audit), backup and recovery.
+- `06_Application/`: README (setup, demo accounts, commands, env variables) and `DEPLOYMENT.md` (step by step).
+- `09_AI_Usage/`: tools, prompts, outputs; "Human verification" column left empty for the student.
+- Deployment configuration: `Dockerfile` (targets `api`, `web`), `.dockerignore`, `deploy/docker-compose.yml`
+  (PostgreSQL, API, web, Caddy HTTPS), `deploy/Caddyfile`, `deploy/env.production.example`.
+- Code change found while writing the deployment config: new optional `TRUST_PROXY` setting (D63) so the per-IP
+  login limit works behind Docker; refuses `true`/`*`; 12 new unit tests (one first failed and showed that "1"
+  was accepted; fixed with a strict IP check).
+- Real results (`check.sh` with BROWSER=1): typecheck 0, lint 0, unit **183/183** (16 files), API e2e **92/92**,
+  browser **28/28**. Production builds of API and web pass; the built API ran in production mode on a spare port
+  (health OK, `Secure` cookies) and was stopped again.
+- Not done / not verified: Docker images were **not built or run** (the Docker engine was not running and starting it
+  would change a Windows service); no real deployment (the student deploys); no Figma file.
+- Known issues recorded: `SESSION_SECRET` is validated but not used for signing (D64); no command to create only a
+  Super Admin on a real server (see `06_Application/DEPLOYMENT.md` step 7); emails console-only; demo payment.
+
+## Next steps (for the student)
+
+1. Review the decisions (`docs/DECISIONS.md`) and the AI usage table (`09_AI_Usage/README.md`, fill the last column).
+2. Run the 10-step browser checklist from the final report.
+3. Push the branch `member-1-platform` and open a pull request to `main` (not done by Claude).
+4. Deploy with `06_Application/DEPLOYMENT.md`, then add the URL to `06_Application/README.md`.

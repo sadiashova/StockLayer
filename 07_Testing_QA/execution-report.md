@@ -58,6 +58,7 @@ The web app has no coverage number: it is tested by the 28 browser tests only.
 | 5 Shared UI and dashboard | 125/125 | 72/72 | 21/21 |
 | 6 Remaining features | 138/138 | 92/92 | 28/28 |
 | 7 Testing and QA (white-box additions) | 171/171 | 92/92 | 28/28 (Phase 6 run; no web change in Phase 7) |
+| 8 Documents + deployment config (`TRUST_PROXY` setting and its 12 tests) | 183/183 | 92/92 | 28/28 |
 
 - Every fixed defect was retested by the test that found it or a new one, and that test stays in the suite.
   No test was deleted, skipped or weakened to make a run pass.
