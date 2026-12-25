@@ -26,12 +26,20 @@ if (!databaseName(testUrl).endsWith('_test')) {
   );
 }
 
+// The global setup (migrations) runs in this process, so set it here too.
+process.env.DATABASE_URL = testUrl;
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
-    env: { DATABASE_URL: testUrl },
+    env: { DATABASE_URL: testUrl, NODE_ENV: 'test' },
+    globalSetup: ['./test/support/global-setup.ts'],
+    // All e2e files share one test database, so they run one after another.
+    fileParallelism: false,
+    testTimeout: 30_000,
+    hookTimeout: 120_000,
   },
 });

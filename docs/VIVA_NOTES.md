@@ -1,0 +1,358 @@
+# Viva notes (Member 1)
+
+সহজ ভাষায় প্রতিটা phase-এ কী বানানো হলো, কীভাবে কাজ করে, কোন file গুরুত্বপূর্ণ, আর viva-র প্রশ্ন-উত্তর।
+
+---
+
+## Phase 1: Database and seed data
+
+### কী বানানো হলো
+- PostgreSQL-এ **13টা table** (Prisma model): Organization, OrganizationSettings, User, Role, Permission,
+  RolePermission, Plan, Subscription, Session, UserToken, LoginAttempt, AuditLog, ApprovalRequest।
+- **Seed script**: 3টা demo plan, সব permission, 1 জন Super Admin, আর 2টা demo organization
+  (Dhaka Traders Ltd: 8 জন user, প্রতিটা role-এর একজন; Chattogram Wholesale: 3 জন user)।
+
+### কীভাবে কাজ করে (step by step)
+1. `platform.prisma`-তে table-গুলোর নকশা লেখা আছে। `prisma migrate dev` সেটা থেকে SQL বানিয়ে database-এ চালায়।
+2. Permission আর role-এর নাম রাখা আছে `packages/shared`-এ। ফলে backend আর frontend একই নাম ব্যবহার করে।
+3. নতুন organization তৈরি হয় `provisionOrganization()` দিয়ে, **একটা transaction-এর ভেতরে**।
+   এটা একসাথে তৈরি করে organization, settings, 8টা role (তাদের permission সহ), Owner user, আর 14 দিনের trial।
+   মাঝপথে কিছু fail করলে পুরোটা বাতিল (rollback) হয়ে যায়, অর্ধেক তৈরি কোনো organization থেকে যায় না।
+4. Password কখনো সরাসরি save হয় না। Save হয় শুধু **Argon2id hash**।
+5. Seed **idempotent**: যতবার খুশি চালানো যায়। কোনো data মোছে না, যা আগে থেকে আছে সেটা বাদ দিয়ে যায়।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/prisma/schema/platform.prisma`: সব table
+- `packages/shared/src/roles.ts`, `permissions.ts`, `plans.ts`: role-permission matrix আর demo plan
+- `apps/api/src/modules/platform/onboarding/provision.ts`: নতুন tenant তৈরি
+- `apps/api/src/modules/platform/onboarding/seed-demo.ts`, `apps/api/prisma/seed.ts`: demo data
+- Tests: `catalog.spec.ts` (unit), `test/seed.e2e-spec.ts` (test database-এ)
+
+### Test-এ পাওয়া bug
+Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুকে গিয়েছিল। Unit test আর database-এর primary key দুটোই সেটা ধরে ফেলেছে, তারপর ঠিক করা হয়েছে।
+
+### Viva questions
+1. **Role-কে প্রতিটা organization-এর আলাদা table row হিসেবে রাখলাম কেন?**
+   তাহলে Role table-ও অন্য সব tenant table-এর মতো `organizationId` দিয়ে আলাদা থাকে। পরে custom role যোগ করতে বিশেষ কোনো নিয়ম লাগবে না।
+2. **Super Admin কেন কোনো organization-এর role না?**
+   Super Admin পুরো platform চালায়, কোনো tenant-এর সদস্য না। তাই তার `organizationId` null, আর একটা `isSuperAdmin` flag থাকে।
+3. **Password hash কেন, encrypt কেন না?**
+   Hash একমুখী, ফেরত আনা যায় না। Encrypt করা data key দিয়ে খুলে ফেলা যায়। Argon2id ইচ্ছা করে ধীর আর বেশি memory খরচ করে, তাই brute-force কঠিন হয়।
+4. **Organization তৈরি কেন একটা transaction-এ?**
+   ধরা যাক Owner user তৈরি fail করল। Transaction না থাকলে owner ছাড়া একটা organization থেকে যেত। Transaction থাকলে হয় সব তৈরি হয়, নয়তো কিছুই না।
+5. **Seed "idempotent" মানে কী, আর কেন দরকার?**
+   বারবার চালালেও ফলাফল একই থাকে, duplicate হয় না, data মোছে না। Main database কখনো reset করা যাবে না, তাই এটা জরুরি।
+
+---
+
+## Phase 2: Onboarding and login
+
+### কী বানানো হলো
+- **Onboarding wizard** (3 ধাপ): Organization → Owner account → Settings (currency, timezone, date format, tax, default unit)।
+- **Login / Logout / "Who am I" (`/auth/me`)**, session cookie, CSRF protection।
+- **Security guard-এর ভিত**, যেটা সব member-এর সব endpoint-এ চলে:
+  CSRF guard → Auth guard → Access guard (deny by default) → Read-only guard।
+- Web-এ design tokens (light/dark theme), form components, login page, app shell (role অনুযায়ী menu)।
+
+### কীভাবে কাজ করে (step by step)
+1. Browser প্রথমে `GET /auth/csrf` থেকে একটা **CSRF token** নেয় (cookie-তেও থাকে)। প্রতিটা POST/PATCH/DELETE request-এ
+   সেটা `X-CSRF-Token` header-এ পাঠাতে হয়। অন্য website আমাদের cookie দিয়ে request পাঠাতে পারে, কিন্তু header বসাতে পারে না।
+   তাই এভাবে CSRF attack আটকায়।
+2. Login সফল হলে server একটা random token বানায়। Browser পায় **httpOnly cookie** (JavaScript পড়তে পারে না),
+   আর database-এ থাকে শুধু তার **SHA-256 hash**।
+3. প্রতিটা request-এ **AuthGuard** cookie থেকে session খোঁজে, তারপর দেখে user ACTIVE কিনা আর organization SUSPENDED কিনা।
+   ফলে suspend করলে পরের request-ই আটকে যায় (rule 8)।
+4. **AccessGuard**: প্রতিটা endpoint-এ `@Public`, `@Authenticated`, `@RequirePermissions(...)` বা `@SuperAdminOnly` থাকতেই হবে।
+   কিছু না থাকলে **403**, অর্থাৎ ভুল করেও কোনো endpoint খোলা থাকে না (rule 5)।
+5. Login ভুল হলে email ভুল হোক বা password, message একই: "Incorrect email or password."।
+   যে email নেই তার জন্যও একটা dummy hash verify করা হয়, যাতে সময়ের পার্থক্য দেখে কিছু বোঝা না যায়।
+   15 মিনিটে এক email-এ 5 বার ভুল হলে, বা এক IP থেকে 20 বার ভুল হলে, **429 Too many attempts**।
+6. সব error একই আকারে আসে: `{ error: { code, message, fields } }`। ফলে form-এ ঠিক field-এর নিচে message দেখানো যায়।
+7. Input validation-এর নিয়ম (Zod) রাখা আছে `packages/shared`-এ। Web form আর API **একই নিয়ম** ব্যবহার করে।
+   Zod অচেনা field ফেলে দেয়, তাই কেউ `isSuperAdmin: true` পাঠালেও কাজ হয় না।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/core/auth/guards.ts`: চারটা guard
+- `apps/api/src/core/auth/session.service.ts`: session তৈরি, খোঁজা, বাতিল
+- `apps/api/src/modules/platform/auth/auth.service.ts`: register, login, rate limit
+- `apps/api/src/core/audit/audit.service.ts`: audit log
+- `packages/shared/src/schemas.ts`: input-এর নিয়ম
+- `apps/web/src/app/(auth)/register/page.tsx`: wizard; `apps/web/src/components/app-shell.tsx`: menu আর banner
+- Tests: `guards.spec.ts`, `test/auth.e2e-spec.ts`, `apps/web/e2e/auth.spec.ts` (আসল browser)
+
+### Viva questions
+1. **httpOnly cookie কেন?**
+   Page-এ কোনো খারাপ script (XSS) ঢুকলেও `document.cookie` থেকে session token চুরি করতে পারবে না।
+2. **CSRF attack কী, আর আমরা কীভাবে আটকাই?**
+   অন্য site আপনার browser দিয়ে আমাদের API-তে request পাঠায়, আর browser নিজে cookie লাগিয়ে দেয়।
+   আমরা একটা token header-এ চাই, যেটা অন্য site পড়তে বা বসাতে পারে না।
+3. **"Deny by default" কোথায় implement করা হয়েছে?**
+   `AccessGuard`-এ: route-এ access decorator না থাকলে request 403 হয়, আর log-এ error লেখা হয়।
+4. **Suspend করা organization-এর user সাথে সাথে কেন আটকে যায়?**
+   প্রতিটা request-এ AuthGuard database থেকে organization-এর status পড়ে। JWT হলে token expire না হওয়া পর্যন্ত চলত।
+5. **Login rate limit email-এর উপর কেন, user-এর উপর না?**
+   Email ধরে গুনলে যে email নেই তার ক্ষেত্রেও একই 429 আসে। User ধরে গুনলে "এই account আছে" ধরা পড়ে যেত।
+
+## Phase 3: Tenant isolation and RBAC
+
+### কী বানানো হয়েছে
+- **Tenant-scoped data access layer** (`TenantPrismaService`): feature code-এর সব database query এখান দিয়ে যায়।
+  প্রতিটা query-তে নিজে থেকেই `organizationId = <login করা user-এর organization>` যোগ হয়।
+- User management: list (search, filter, sort, pagination), invite, password দিয়ে user বানানো, নাম বদলানো,
+  role বদলানো, activate/deactivate, invitation আবার পাঠানো বা বাতিল করা।
+- Roles আর permission matrix (`GET /roles`), organization settings (`GET/PATCH /organization`)।
+- Invite link (console-এ print হয়) → `/accept-invite` page-এ password set করলেই login।
+- Web: Users page (DataTable, dialog, confirm dialog), Roles matrix page, Settings page, Accept-invite page।
+- Shared UI: `DataTable`, `Dialog`, `ConfirmDialog`, `EmptyState`, `ErrorState`, `LoadingState`, `useApi` hook।
+
+### কীভাবে কাজ করে (step by step)
+1. Request আসে → AuthGuard session থেকে `organizationId` বের করে `RequestContext`-এ রাখে (rule 1)।
+   URL, body বা header থেকে organization কখনো নেওয়া হয় না।
+2. Service লেখে `this.tenant.db.user.findUnique({ where: { id } })`।
+3. Prisma extension (`$allOperations`) query চলার আগে `scopeArgs()` call করে:
+   - read/update/delete হলে `where`-এ `organizationId` যোগ করে;
+   - create হলে `data.organizationId` বসিয়ে দেয় (client কিছু পাঠালেও সেটা overwrite হয়);
+   - update-এ `organizationId` বদলানো যায় না (data থেকে মুছে দেয়)।
+4. তাই Tenant A যদি Tenant B-এর user id দিয়ে request করে, query কিছুই খুঁজে পায় না, ফলে **404**।
+   যে id-র কোনো record নেই, তার জন্যও একই 404 (rule 3: record আছে কিনা বলা হয় না)।
+5. Login করা organization না থাকলে (যেমন Super Admin বা background job), বা model register করা না থাকলে,
+   query চলেই না, error দেয় (**fail closed**)।
+6. Unit test সব `.prisma` file পড়ে দেখে: `organizationId` আছে এমন প্রতিটা model `TENANT_MODELS`-এ আছে কিনা।
+   Member 2 বা 3 নতুন table যোগ করে register করতে ভুলে গেলে test fail করবে।
+7. Role-এর নিয়ম (`role-rules.ts`): নিজের rank-এর চেয়ে বেশি power-এর role দেওয়া যায় না, নিজের নেই এমন permission আছে
+   এমন role-ও দেওয়া যায় না। উঁচু rank-এর user-কে বদলানো যায় না, নিজের role বা status বদলানো যায় না।
+8. **শেষ Owner রক্ষা**: role বা status বদলানোর আগে `SELECT ... FOR UPDATE` দিয়ে organization row lock করা হয়,
+   তারপর Owner গোনা হয়। দুইজন Owner একই মুহূর্তে একে অপরকে নামাতে চাইলে একজন সফল হবে, অন্যজন পাবে `LAST_OWNER`।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/core/tenancy/scope-args.ts` (নিয়ম), `tenant-prisma.service.ts` (extension), `tenant-models.ts` (registry)
+- `apps/api/src/modules/platform/users/users.service.ts`, `role-rules.ts`
+- `apps/api/src/modules/platform/roles/roles.controller.ts`, `organization/organization.controller.ts`
+- `apps/web/src/components/ui/data-table.tsx`, `dialog.tsx`, `states.tsx`; `apps/web/src/app/(app)/users/page.tsx`
+- Tests: `scope-args.spec.ts`, `tenant-models.spec.ts`, `role-rules.spec.ts`, `test/tenancy.e2e-spec.ts`,
+  `test/users.e2e-spec.ts`, `apps/web/e2e/users.spec.ts`
+
+### Viva questions
+1. **প্রতিটা query-তে tenant filter লাগানো কে নিশ্চিত করে? Developer ভুলে গেলে কী হবে?**
+   Shared tenant client নিজেই filter যোগ করে, developer-কে লিখতে হয় না। নতুন model register না করলে query error দেয়,
+   আর schema-scan test-ও fail করে।
+2. **অন্য tenant-এর record-এ 403 না দিয়ে 404 কেন?**
+   403 দিলে বোঝা যেত "এই id-র record আছে, শুধু আপনার access নেই"। 404 দিলে কিছুই ফাঁস হয় না।
+3. **Client যদি body-তে `organizationId` পাঠায়?**
+   Zod validation অচেনা field ফেলে দেয়। তারপরও extension create-এর সময় session-এর organizationId বসায়,
+   আর update-এ ওই field মুছে দেয়। এটা test-এও দেখানো আছে।
+4. **Admin কেন Owner role দিতে পারে না?**
+   Owner-এর rank (100) Admin-এর (80) চেয়ে বেশি, আর তাতে `subscription.manage` আছে যেটা Admin-এর নেই।
+   Backend `canAssignRole` এটা আটকায়, আর UI-তে option-টাই দেখায় না।
+5. **শেষ Owner-এর race condition কীভাবে আটকানো হয়েছে?**
+   একটা transaction-এর ভিতরে organization row-এ `FOR UPDATE` lock নেওয়া হয়, তাই দ্বিতীয় request প্রথমটা শেষ হওয়া পর্যন্ত
+   অপেক্ষা করে, তারপর নতুন অবস্থা দেখে গোনে। Parallel request দিয়ে e2e test আছে।
+
+## Phase 4: Audit log and plan limits
+
+### কী বানানো হয়েছে
+- **Plan limit** (`PlanLimitService`): user, warehouse আর product-এর সংখ্যা plan অনুযায়ী সীমিত।
+  Concurrency-safe: একসাথে অনেক request এলেও limit পার হয় না।
+- **Audit log page** (`/audit`): search, area, result (success/failed) আর date range দিয়ে filter, details dialog।
+- **Subscription page** (`/subscription`): current plan, usage bar (যেমন "3 of 3"), তিনটা plan-এর তুলনা।
+- Demo: Rajshahi Mini Mart (Starter plan, 3টা user seat-ই ভরা), তাই BB-09 live দেখানো যায়।
+- `docs/FOR_TEAMMATES.md`: Member 2 আর 3-এর জন্য copy-paste guide।
+
+### কীভাবে কাজ করে (step by step)
+1. User তৈরি করতে চাইলে `createWithinLimit('users', ...)` একটা transaction খোলে।
+2. প্রথমেই `SELECT ... FROM "Organization" ... FOR UPDATE` দিয়ে নিজের organization-এর row lock করে।
+   একই organization-এর দ্বিতীয় request এখানে অপেক্ষা করে।
+3. তারপর গোনে এখন কতজন আছে (active + invited), আর plan-এর limit পড়ে।
+4. জায়গা থাকলে একই transaction-এ insert করে, তারপর commit হয় আর lock ছেড়ে দেয়।
+   জায়গা না থাকলে **403 PLAN_LIMIT_REACHED**, সাথে পরিষ্কার message:
+   "Your Starter plan allows 3 users and you have 3. Upgrade your plan to add more users."
+5. Lock না থাকলে দুইটা request একসাথে "2 জন আছে" গুনে দুজনেই insert করত, আর limit পার হয়ে যেত।
+   Test-এ 10টা parallel request পাঠানো হয়েছে, খালি জায়গা ছিল 2টা: ঠিক 2টা সফল হয়েছে।
+6. **Audit যখন transaction rollback হয়**: `audit.track()` transaction-এর বাইরে থাকে। কাজ fail করলে transaction
+   rollback হয়, তারপর audit row আলাদা connection দিয়ে লেখা হয়, তাই FAILURE row থেকে যায়।
+   Test: insert-এর পরে error ছোড়া হয়েছে → item নেই, কিন্তু audit row আছে।
+7. Downgrade-এর পর usage limit-এর বেশি হলে data রাখা থাকে, শুধু নতুন কিছু তৈরি করা যায় না।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/core/limits/plan-limit.service.ts`, `limit-check.ts` (pure নিয়ম)
+- `apps/api/src/modules/platform/audit/audit.controller.ts`, `subscription/subscription.controller.ts`
+- `apps/web/src/app/(app)/audit/page.tsx`, `subscription/page.tsx`
+- Tests: `limit-check.spec.ts`, `test/limits-audit.e2e-spec.ts`, `apps/web/e2e/limits-audit.spec.ts`
+
+### Viva questions
+1. **Plan limit check-এ race condition কী, আর কীভাবে আটকানো হয়েছে?**
+   "গোনা" আর "insert"-এর মাঝখানে আরেকটা request ঢুকে যেতে পারে। Organization row lock করলে
+   একই organization-এর request একটার পর একটা চলে।
+2. **পুরো table lock না করে organization row lock কেন?**
+   শুধু ওই organization অপেক্ষা করে, অন্য tenant-এর কাজ আটকায় না।
+3. **Transaction rollback হলেও audit row কীভাবে থাকে?**
+   Audit আলাদা connection দিয়ে transaction শেষ হওয়ার পরে লেখা হয়। Transaction-এর ভিতরে লিখলে rollback-এ সেটাও মুছে যেত।
+4. **Parallel test-এ কোন bug ধরা পড়েছিল?**
+   প্রথমে audit row transaction-এর ভিতর থেকে লেখা হচ্ছিল। Lock ধরে রাখা transaction নতুন connection-এর জন্য অপেক্ষা করছিল,
+   অথচ সব connection অন্য অপেক্ষমাণ transaction-এর হাতে, তাই timeout হচ্ছিল। Audit transaction-এর বাইরে নিয়ে fix করা হয়েছে (D42)।
+5. **Downgrade করলে বেশি data থাকলে কী হয়?**
+   কিছু মোছা হয় না। শুধু নতুন তৈরি করা বন্ধ থাকে, যতক্ষণ না usage limit-এর নিচে নামে বা upgrade করা হয়।
+
+## Phase 5: Shared UI and dashboard
+
+### কী বানানো হয়েছে
+- **Dashboard**: চারটা stat tile (team members, user seats, plan status, pending approvals), "Getting started" checklist,
+  recent activity (শুধু যাদের `audit.read` আছে)।
+- **Widget slots**: Member 2 (low stock, stock value chart) আর Member 3 (open POs, gross profit chart)-এর জন্য জায়গা।
+  এখন sample data দেখায়, তবে dashed border আর "Sample data" badge দিয়ে পরিষ্কারভাবে চিহ্নিত করা।
+- Shared components (Phase 3-এ শুরু): DataTable (search, filter, sort, pagination, phone-এ card view),
+  Dialog, ConfirmDialog, Empty/Error/Loading states, `useApi` hook।
+- Inventory আর Procurement menu-র placeholder page: কে module-টা বানাচ্ছে সেটা বলে দেয়।
+
+### কীভাবে কাজ করে (step by step)
+1. Dashboard `GET /dashboard` call করে। API tenant client দিয়ে user গোনে, plan usage পড়ে, pending approvals গোনে।
+2. User-এর `audit.read` না থাকলে `recentActivity: null` আসে, তাই page সেই card দেখায় না (backend-ও data পাঠায় না)।
+3. Widget registry থেকে শুধু সেই widget-গুলো দেখানো হয় যেগুলোর permission user-এর আছে (`can(w.permission)`)।
+4. Chart-এর পাশে "View as table" button আছে, তাই screen reader user বা যারা রং আলাদা করতে পারেন না, তারাও সংখ্যা পড়তে পারেন।
+5. Keyboard: table-এর sort header আসলে button (Enter চাপলে sort হয়, `aria-sort` বদলায়)। Dialog Escape চাপলে বন্ধ হয়,
+   আর focus যে button দিয়ে খোলা হয়েছিল সেখানে ফিরে যায়।
+6. ছোট screen-এ table card হয়ে যায়, তাই পাশে scroll করতে হয় না (Pixel 7 test)।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/modules/platform/dashboard/dashboard.controller.ts`
+- `apps/web/src/app/(app)/dashboard/page.tsx`, `components/dashboard/widgets.tsx`, `widget-frame.tsx`, `sample-bar-chart.tsx`
+- `apps/web/src/components/ui/data-table.tsx`, `dialog.tsx`, `states.tsx`
+- Tests: `test/dashboard.e2e-spec.ts`, `apps/web/e2e/dashboard-ui.spec.ts`
+
+### Viva questions
+1. **Sample data কেন দেখানো হচ্ছে, আর কীভাবে বোঝা যায় যে এটা আসল না?**
+   Products আর POs Member 2/3-এর কাজ। Layout আগে থেকেই ready রাখতে sample widget আছে। প্রতিটার dashed border,
+   "Sample data" badge, আর লেখা "These numbers are not real"।
+2. **Teammate কীভাবে নিজের widget যোগ করবে?**
+   `widgets.tsx`-এ একটা entry: title, permission, render function। Dashboard page বদলাতে হয় না।
+3. **Hidden widget কি security?**
+   না। UI-তে লুকানো শুধু সুবিধার জন্য। আসল check হয় backend-এ, প্রতিটা API endpoint-এর permission দিয়ে।
+4. **Accessibility-র জন্য কী কী করা হয়েছে?**
+   Label-যুক্ত field, error-এর জন্য `aria-describedby`, sort-এর জন্য `aria-sort`, dialog-এ focus management,
+   chart-এর table view, skip link, reduced motion, আর light/dark theme token।
+5. **DataTable server-side pagination কেন?**
+   হাজার হাজার row browser-এ না এনে API থেকে শুধু এক page আনা হয়। Search, filter আর sort-ও database-এ হয়।
+
+## Phase 6: Subscription lifecycle, approvals, admin and account security
+
+### কী বানানো হয়েছে
+- **Subscription**: 14 দিনের trial (Growth limit), শেষের 3 দিন আগে reminder banner, "Demo payment" button (কোনো টাকা কাটে না),
+  upgrade (সাথে সাথে), downgrade (period শেষে), pending downgrade cancel। Trial শেষ হলে organization read-only।
+- **Approvals**: একজন request করে, অন্য একজন approve বা reject করে। নিজের request নিজে approve করা যায় না।
+  Built-in example: "Change a user's role"। Member 2/3 নিজেদের type register করবে।
+- **Super Admin** (`/admin`): সব organization-এর list, suspend (reason লাগবে + confirm dialog), reactivate, failed logins, admin actions।
+- **Account**: password reset (link console-এ print হয়), email verification, password change, নিজের activity history।
+- **Security monitoring**: users page-এ failed logins আর locked account unlock।
+- **Reports**: user activity report (date range) আর subscription usage report।
+
+### কীভাবে কাজ করে (step by step)
+1. প্রতিটা request-এ `SessionService.resolve` subscription দেখে: trial শেষ? → EXPIRED। Paid period শেষ? → renew,
+   আর downgrade থাকলে তখন apply। এটা pure function `dueLifecycleChanges()` ঠিক করে, তাই unit test করা সহজ।
+2. EXPIRED হলে `ReadOnlyGuard` সব write request আটকায় (`SUBSCRIPTION_READ_ONLY`), শুধু plan বেছে নেওয়া আর demo payment চলে।
+3. Approval: `POST /approvals` → payload Zod দিয়ে check, তারপর PENDING। Approver `POST /approvals/:id/decision` দিলে
+   `canDecide()` দেখে requester নিজে কিনা। তারপর `updateMany where status=PENDING` দিয়ে claim করে (দুজন একসাথে চাপলে একজনই জেতে)।
+   Approve হলে executor approver-এর permission দিয়ে কাজটা করে; fail হলে request আবার PENDING হয়।
+4. Suspend: Super Admin reason লিখে confirm করে → organization SUSPENDED, তার সব session মুছে যায়, audit row লেখা হয়।
+   ওই org-এর কেউ login করলে পরিষ্কার message পায়।
+5. Password reset: email দিলে সবসময় 204 (email আছে কিনা বলে না)। Link-এর token hash হিসেবে DB-তে থাকে, 1 ঘণ্টা valid, একবারই চলে।
+   নতুন password set হলে সব session বাতিল।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/modules/platform/subscription/subscription-lifecycle.ts`, `subscription.service.ts`
+- `apps/api/src/modules/platform/approvals/approval-registry.ts`, `approvals.service.ts`
+- `apps/api/src/modules/platform/admin/admin.controller.ts`
+- `apps/api/src/modules/platform/account/account.service.ts`
+- `apps/api/src/modules/platform/reports/reports.controller.ts`
+- Web: `(admin)/admin/page.tsx`, `(app)/approvals`, `(app)/reports`, `(app)/subscription`, `(auth)/forgot-password`, `reset-password`, `verify-email`
+- Tests: `test/phase6.e2e-spec.ts`, `subscription-lifecycle.spec.ts`, `approval-registry.spec.ts`, `apps/web/e2e/phase6.spec.ts`
+
+### Viva questions
+1. **Trial শেষ হলে কে subscription EXPIRED করে? Cron job আছে?**
+   না। পরের request-এ `SessionService` pure function দিয়ে দেখে কী বাকি আছে, তারপর `updatedAt` মিলিয়ে update করে।
+   তাই দুটো request একসাথে এলেও একবারই apply হয়।
+2. **কেউ নিজের request নিজে approve করতে পারে না, এটা কোথায় check হয়?**
+   Backend-এ `canDecide()` function-এ (requesterId === deciderId হলে না)। UI button লুকানো শুধু সুবিধা; test API call দিয়ে check করে।
+3. **দুজন approver একসাথে approve চাপলে কী হয়?**
+   `updateMany where status = PENDING` একটাই row বদলাতে পারে। যে আগে পায় সে জেতে, অন্যজন 409 পায়।
+4. **Password reset-এ email না থাকলেও 204 কেন?**
+   যাতে attacker জানতে না পারে কোন email-এর account আছে (account enumeration বন্ধ)।
+5. **Super Admin কি সাধারণ API দিয়ে অন্য org-এর data পড়তে পারে?**
+   না। Tenant client Super Admin-এর জন্য কাজ করে না। শুধু আলাদা `/admin` endpoint আছে, সব action audit হয়।
+
+## Phase 7: Testing and QA
+
+### কী করা হয়েছে
+- তিন ধরনের test: **unit** (একটা function বা class আলাদা করে), **API e2e** (আসল HTTP request, আসল test database),
+  **browser e2e** (Playwright দিয়ে আসল browser-এ click)।
+- নতুন white-box test: audit service-এর সব branch, tenant middleware (Prisma extension) সরাসরি, password আর token helper।
+- Coverage মাপা হয়েছে unit + API e2e একসাথে: `npm run test:cov:all` (Vitest + v8)।
+- `07_Testing_QA/` folder-এ strategy, black-box cases, white-box cases, execution report, bug board আর evidence।
+
+### Real result
+- Unit 171/171, API e2e 92/92, browser 28/28। Coverage: statements 94.88%, branches 80.53%।
+  Security logic: statements 97.84%, branches 93.55% (target 90%)।
+- Bug board-এ 10টা আসল bug (1 High, 3 Medium, 6 Low), সব Closed, প্রতিটার জন্য test আছে।
+
+### কীভাবে কাজ করে (step by step)
+1. `vitest.config.cov.ts` e2e config নেয় (তাই শুধু `stocklayer_test` database ব্যবহার হয়), আর `*.spec.ts` ও `*.e2e-spec.ts` দুটোই চালায়।
+2. v8 coverage দেখে কোন line আর কোন branch (if/else-এর প্রতিটা দিক) চলেছে।
+3. Security group-এর সংখ্যা `coverage-summary.json` থেকে security file-গুলো যোগ করে বের করা হয়েছে।
+4. প্রতিটা bug-এর জন্য: কোন test ধরেছে, কী fix, কোন commit, retest result।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/vitest.config.cov.ts`, `apps/api/src/core/audit/audit.service.spec.ts`,
+  `apps/api/src/core/tenancy/tenant-prisma.service.spec.ts`, `apps/api/src/core/auth/password-tokens.spec.ts`
+- `07_Testing_QA/*.md`, `07_Testing_QA/evidence/*`
+
+### Viva questions
+1. **Black box আর white box test-এর পার্থক্য কী?**
+   Black box: ভিতরের code না দেখে শুধু input আর output দেখা (যেমন BB-03 ভুল password দিলে কী উত্তর আসে)।
+   White box: code-এর প্রতিটা path জেনে test করা (যেমন tenant middleware-এ session না থাকলে error হয় কিনা)।
+2. **Branch coverage 80% মানে কী?**
+   Code-এ যত if/else, `??`, `?:` আছে, তাদের দুই দিকের 80% অন্তত একবার test-এ চলেছে।
+3. **Coverage বেশি মানেই কি code ঠিক?**
+   না। Coverage শুধু বলে code চলেছে। তাই প্রতিটা test-এ আসল assertion আছে (status code, message, database-এ কী বদলাল)।
+4. **Tenant isolation কীভাবে test করলেন?**
+   Unit level-এ `scopeArgs` আর Prisma extension, e2e level-এ Tenant A login করে Tenant B-এর id দিয়ে read/update/delete,
+   সব 404 আর B-এর data অপরিবর্তিত। এটা BB-13।
+5. **সবচেয়ে বড় bug কোনটা ছিল?**
+   BUG-006: parallel request-এ timeout। Transaction lock ধরে রেখে audit-এর জন্য দ্বিতীয় connection চাইছিল, pool শেষ।
+   Fix: audit transaction-এর বাইরে লেখা। 10টা parallel request-এর test দিয়ে ধরা পড়েছিল।
+
+## Phase 8: Documents and deployment
+
+### কী করা হয়েছে
+- `03_UI_UX`: design system (রং, contrast মাপা হয়েছে, component, pattern), sitemap, wireframe।
+- `04_Architecture`: architecture diagram, ERD, API reference, security design (auth flow, permission matrix,
+  tenant isolation, error handling, logging), backup/recovery plan।
+- `06_Application`: setup guide, demo account, deployment guide। `09_AI_Usage`: AI কোথায় কীভাবে ব্যবহার হয়েছে।
+- Deployment file: `Dockerfile`, `deploy/docker-compose.yml` (PostgreSQL + API + web + Caddy HTTPS)।
+- নতুন setting `TRUST_PROXY`: Docker-এর ভিতরে browser-এর আসল IP বোঝার জন্য।
+
+### কীভাবে কাজ করে (deployment, step by step)
+1. Caddy internet থেকে HTTPS request নেয় (certificate নিজেই আনে), web container-এ পাঠায়।
+2. Web (Next.js) page দেখায়, আর `/api/*` request private network দিয়ে API container-এ পাঠায়।
+3. API শুধু private network-এ, database-ও তাই। Internet থেকে সরাসরি যাওয়া যায় না।
+4. Production-এ cookie `Secure`, তাই HTTPS ছাড়া login হবে না। এজন্য Caddy দরকার।
+5. `TRUST_PROXY=loopback, uniquelocal` মানে শুধু Docker network-এর proxy-কে বিশ্বাস করা হয়। `true` দিলে যে কেউ
+   fake IP পাঠিয়ে login limit এড়াতে পারত, তাই সেটা refuse করা হয়।
+
+### গুরুত্বপূর্ণ file
+- `Dockerfile`, `deploy/docker-compose.yml`, `deploy/Caddyfile`, `06_Application/DEPLOYMENT.md`
+- `apps/api/src/core/config/env.validation.ts` (`TRUST_PROXY`), `apps/api/src/app.setup.ts`
+- `04_Architecture/*.md`, `03_UI_UX/*.md`
+
+### Viva questions
+1. **Architecture-টা এক লাইনে বলুন।**
+   Browser → (HTTPS) Caddy → Next.js web → (private) NestJS API → PostgreSQL। সব tenant একটা database শেয়ার করে,
+   কিন্তু প্রতিটা row-তে `organizationId` আর একটা shared data layer সব query filter করে।
+2. **Browser কেন সরাসরি API call করে না?**
+   Same origin থাকলে httpOnly cookie সহজে কাজ করে, CORS লাগে না, আর API internet-এ খোলা থাকে না।
+3. **Backup কীভাবে নেবেন আর restore কীভাবে?**
+   `pg_dump -Fc` দিয়ে প্রতিদিন dump, একটা copy server-এর বাইরে। Restore আগে আলাদা database-এ practice করে,
+   তারপর API বন্ধ করে `pg_restore`, তারপর health check আর login দিয়ে যাচাই।
+4. **Permission matrix কোথা থেকে এসেছে? Document আর code মিলবে কীভাবে?**
+   `packages/shared/src/roles.ts` থেকে script দিয়ে generate করা, তাই code-এর সাথে হুবহু এক।
+5. **কী এখনো বাকি বা ঝুঁকি?**
+   আসল email আর payment নেই (demo), Docker image এখনো build করে দেখা হয়নি, শুধু Super Admin বানানোর আলাদা command নেই,
+   আর inventory/procurement Member 2/3-এর কাজ।

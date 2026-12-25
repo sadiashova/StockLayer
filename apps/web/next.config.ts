@@ -6,8 +6,10 @@ import type { NextConfig } from "next";
 const apiUrl = process.env.API_URL ?? "http://localhost:4000";
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Browser tests run a second dev server; it gets its own build folder.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
+  // Pages load their data in the browser from the API (see src/lib/api.ts),
+  // so the experimental Cache Components mode is not used (decision D16).
   turbopack: {
     rules: {
       "*.css": {
@@ -18,6 +20,18 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+    ];
   },
 };
 

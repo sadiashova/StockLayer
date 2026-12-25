@@ -1,5 +1,6 @@
 import { Controller, Get, HttpCode, HttpStatus, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { Public } from '../core/auth/access.decorators.js';
 import { PrismaService } from '../core/prisma/prisma.service.js';
 
 export interface HealthResult {
@@ -11,14 +12,15 @@ export interface HealthResult {
 /**
  * GET /api/v1/health
  * Public on purpose: hosting platforms call it to know the API is alive.
- * It returns no tenant data. (Phase 3 marks it with @Public(), because every
- * other endpoint will be closed by default.)
+ * It returns no tenant data. Marked @Public() because every route without an
+ * access rule is closed by default.
  */
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
+  @Public()
   @HttpCode(HttpStatus.OK)
   async check(@Res({ passthrough: true }) res: Response): Promise<HealthResult> {
     let database: HealthResult['database'] = 'up';

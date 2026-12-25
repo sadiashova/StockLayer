@@ -1,3 +1,10 @@
-# 03_UI_UX
+# 03_UI_UX (Member 1: shared UI)
 
-Design system, sitemap, wireframes and prototype (filled in Phase 5 and Phase 8).
+| File | Contents |
+|---|---|
+| [design-system.md](design-system.md) | Principles, colour tokens (light/dark) with measured contrast, typography, components, patterns |
+| [sitemap.md](sitemap.md) | Sitemap / information architecture, menu permissions, banners |
+| [wireframes.md](wireframes.md) | Low-fidelity wireframes of key screens and the responsive rules |
+
+High-fidelity screens and prototype: the running application (see `06_Application/README.md`).
+Figma: not created by Member 1. If the team makes a Figma file, add its link here.
