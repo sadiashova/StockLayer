@@ -1,0 +1,166 @@
+# Database design and ERD (platform part, Member 1)
+
+Database: PostgreSQL. Schema files: `apps/api/prisma/schema/platform.prisma` (Member 1),
+`inventory.prisma` (Member 2), `procurement.prisma` (Member 3). Migrations: `apps/api/prisma/migrations`
+(first: `20261224190133_platform_init`). All ids are UUIDs.
+
+## 1. ERD
+
+```mermaid
+erDiagram
+  Organization ||--o| OrganizationSettings : has
+  Organization ||--o{ User : employs
+  Organization ||--o{ Role : defines
+  Organization ||--o| Subscription : has
+  Organization ||--o{ AuditLog : records
+  Organization ||--o{ ApprovalRequest : owns
+  Role ||--o{ User : "assigned to"
+  Role ||--o{ RolePermission : grants
+  Permission ||--o{ RolePermission : "is granted by"
+  Plan ||--o{ Subscription : "current plan"
+  Plan ||--o{ Subscription : "pending plan"
+  User ||--o{ Session : "logs in with"
+  User ||--o{ UserToken : "receives links"
+  User ||--o{ AuditLog : "acts in"
+  User ||--o{ ApprovalRequest : requests
+  User ||--o{ ApprovalRequest : decides
+
+  Organization {
+    uuid id PK
+    string name
+    string email UK
+    enum businessType
+    enum status "ACTIVE | SUSPENDED"
+    datetime suspendedAt
+    string suspendedReason
+  }
+  OrganizationSettings {
+    uuid id PK
+    uuid organizationId FK,UK
+    string currency "BDT"
+    string timezone "Asia/Dhaka"
+    string dateFormat "DD/MM/YYYY"
+    bool taxEnabled
+    decimal taxRatePercent
+    string defaultUnit
+  }
+  User {
+    uuid id PK
+    uuid organizationId FK "null for Super Admin"
+    string email UK
+    string passwordHash "Argon2id, null while invited"
+    uuid roleId FK
+    bool isSuperAdmin
+    enum status "INVITED | ACTIVE | DEACTIVATED"
+    datetime emailVerifiedAt
+    int failedLoginCount
+    datetime lockedUntil
+  }
+  Role {
+    uuid id PK
+    uuid organizationId FK
+    string key "UK with organizationId"
+    string name
+    int rank
+    bool isSystem
+  }
+  Permission {
+    uuid id PK
+    string key UK
+  }
+  RolePermission {
+    uuid roleId PK,FK
+    uuid permissionId PK,FK
+  }
+  Plan {
+    uuid id PK
+    string code UK
+    int priceMonthlyBdt
+    int maxUsers
+    int maxWarehouses
+    int maxProducts
+  }
+  Subscription {
+    uuid id PK
+    uuid organizationId FK,UK
+    uuid planId FK
+    enum status "TRIALING | ACTIVE | EXPIRED"
+    datetime trialEndsAt
+    datetime currentPeriodEnd
+    uuid pendingPlanId FK
+    datetime pendingEffectiveAt
+  }
+  Session {
+    uuid id PK
+    uuid userId FK
+    string tokenHash UK "SHA-256"
+    datetime expiresAt
+    datetime revokedAt
+  }
+  UserToken {
+    uuid id PK
+    uuid userId FK
+    enum purpose "INVITE | PASSWORD_RESET | EMAIL_VERIFICATION"
+    string tokenHash UK
+    datetime expiresAt
+    datetime usedAt
+  }
+  LoginAttempt {
+    uuid id PK
+    string email
+    uuid userId
+    string ip
+    bool success
+    string reason
+  }
+  AuditLog {
+    uuid id PK
+    uuid organizationId FK
+    uuid actorUserId FK
+    string action
+    enum outcome "SUCCESS | FAILURE"
+    json metadata
+    string requestId
+  }
+  ApprovalRequest {
+    uuid id PK
+    uuid organizationId FK
+    string type
+    json payload
+    enum status "PENDING | APPROVED | DENIED | CANCELLED"
+    uuid requestedById FK
+    uuid decidedById FK
+    string executionError
+  }
+```
+
+## 2. Table groups
+
+| Group | Tables | Access |
+|---|---|---|
+| **Tenant-owned** (have `organizationId`, registered in `TENANT_MODELS`) | OrganizationSettings, User, Role, Subscription, AuditLog, ApprovalRequest (+ Member 2/3 tables) | Only through the tenant data layer, which adds the session's `organizationId` |
+| **Global catalogues** (read-only for tenants) | Permission, Plan | Tenant layer allows reads, refuses writes |
+| **Platform-only** | Session, UserToken, LoginAttempt, RolePermission | Only platform services with the unscoped client; the tenant layer refuses them |
+| **Tenant root** | Organization | Tenant layer reads/updates only the own row; `status` and suspension fields cannot be changed there (only `/admin`) |
+
+## 3. Integrity rules
+
+- `Organization.email` and `User.email` are unique (stored lower-case, trimmed).
+- `Role` is unique per `(organizationId, key)`; 8 system roles are copied from `ROLE_TEMPLATES` on registration.
+- Deleting an organization cascades to its settings, users, roles, subscription, audit rows and approvals
+  (no delete endpoint exists; suspension is used instead).
+- `User.roleId` is `Restrict`: a role in use cannot be deleted.
+- `AuditLog.actorUserId` is `SetNull`, so audit history survives if a user row is ever removed.
+- Money is stored as `Int` BDT for plan prices and `Decimal(5,2)` for tax rates.
+
+## 4. Indexes (performance)
+
+Every tenant table has an index that starts with `organizationId` (e.g. `User(organizationId, status)`,
+`AuditLog(organizationId, createdAt)`, `ApprovalRequest(organizationId, status, createdAt)`). Login attempts are
+indexed by `(email, createdAt)`, `(ip, createdAt)` and `(userId, createdAt)` for the rate-limit counts. Sessions are
+looked up by the unique `tokenHash`.
+
+## 5. Rules for Members 2 and 3 (see `docs/FOR_TEAMMATES.md`)
+
+Every new tenant table needs `organizationId String` with a relation to `Organization`, an index starting with
+`organizationId`, and an entry in `TENANT_MODELS` (a test fails if it is missing).

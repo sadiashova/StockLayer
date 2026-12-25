@@ -27,3 +27,6 @@ apps/api/src/generated/
 *.pem
 *.log
 .vercel
+
+# Next.js build folder used by browser tests
+.next-test/

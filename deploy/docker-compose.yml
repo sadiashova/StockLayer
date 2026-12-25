@@ -1,0 +1,67 @@
+# Production-style stack for ONE server: PostgreSQL + API + web + Caddy (HTTPS).
+# Run from the repository root:  docker compose -f deploy/docker-compose.yml --env-file deploy/.env.production up -d --build
+# Only Caddy is published to the internet. The database and the API are reachable only inside this network.
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: stocklayer
+      POSTGRES_USER: stocklayer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env.production}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stocklayer -d stocklayer"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://stocklayer:${POSTGRES_PASSWORD}@db:5432/stocklayer?schema=public
+      API_PORT: 4000
+      WEB_ORIGIN: https://${DOMAIN:?set DOMAIN in deploy/.env.production}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in deploy/.env.production}
+      # Caddy and the web container sit on this private Docker network.
+      TRUST_PROXY: loopback, uniquelocal
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: web
+      args:
+        API_URL: http://api:4000
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

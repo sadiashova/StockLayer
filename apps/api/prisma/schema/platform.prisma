@@ -1,3 +1,303 @@
 // Member 1: SaaS platform, security and shared services.
-// Tables are added in Phase 1 (organizations, settings, users, roles, permissions,
-// plans, subscriptions, sessions, audit logs, approval requests).
+//
+// TENANT RULE: a "tenant-owned" model has `organizationId` and is only read or
+// written through the tenant-scoped client (src/core/tenancy), which adds
+// `organizationId = <logged-in organization>` to every query automatically.
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum BusinessType {
+  RETAILER
+  DISTRIBUTOR
+  WHOLESALER
+  MANUFACTURER
+  OTHER
+}
+
+enum UserStatus {
+  INVITED // created by an admin, has not set a password yet
+  ACTIVE
+  DEACTIVATED
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  EXPIRED // trial ended without payment: read-only access
+}
+
+enum AuditOutcome {
+  SUCCESS
+  FAILURE
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  DENIED
+  CANCELLED
+}
+
+enum UserTokenPurpose {
+  INVITE
+  PASSWORD_RESET
+  EMAIL_VERIFICATION
+}
+
+/// The tenant. Every other tenant-owned row points to one organization.
+model Organization {
+  id              String             @id @default(uuid())
+  name            String
+  /// Contact email of the organization. Unique across the platform (BB-02).
+  email           String             @unique
+  businessType    BusinessType
+  status          OrganizationStatus @default(ACTIVE)
+  suspendedAt     DateTime?
+  suspendedReason String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  settings         OrganizationSettings?
+  users            User[]
+  roles            Role[]
+  subscription     Subscription?
+  auditLogs        AuditLog[]
+  approvalRequests ApprovalRequest[]
+
+  @@index([status])
+}
+
+model OrganizationSettings {
+  id                String   @id @default(uuid())
+  organizationId    String   @unique
+  currency          String   @default("BDT")
+  timezone          String   @default("Asia/Dhaka")
+  dateFormat        String   @default("DD/MM/YYYY")
+  taxEnabled        Boolean  @default(false)
+  /// Percent, e.g. 15.00 means 15 %.
+  taxRatePercent    Decimal  @default(0) @db.Decimal(5, 2)
+  pricesIncludeTax  Boolean  @default(false)
+  taxRegistrationNo String?
+  defaultUnit       String   @default("pcs")
+  /// Branding (planned feature): stored now so it needs no migration later.
+  logoUrl           String?
+  brandColor        String?
+  updatedAt         DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id               String     @id @default(uuid())
+  /// Null only for Super Admins, who belong to the platform, not to an organization.
+  organizationId   String?
+  email            String     @unique
+  name             String
+  /// Null while the user is INVITED and has not chosen a password.
+  passwordHash     String?
+  roleId           String?
+  isSuperAdmin     Boolean    @default(false)
+  status           UserStatus @default(ACTIVE)
+  emailVerifiedAt  DateTime?
+  failedLoginCount Int        @default(0)
+  lockedUntil      DateTime?
+  lastLoginAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  organization       Organization?     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role               Role?             @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  sessions           Session[]
+  tokens             UserToken[]
+  auditLogs          AuditLog[]        @relation("AuditActor")
+  requestedApprovals ApprovalRequest[] @relation("ApprovalRequester")
+  decidedApprovals   ApprovalRequest[] @relation("ApprovalDecider")
+
+  @@index([organizationId, status])
+  @@index([roleId])
+}
+
+/// Roles are stored per organization (copied from ROLE_TEMPLATES in packages/shared
+/// during onboarding), so custom roles can be added later without special cases.
+model Role {
+  id             String   @id @default(uuid())
+  organizationId String
+  /// OWNER, ORG_ADMIN, ... (or a custom key later)
+  key            String
+  name           String
+  description    String   @default("")
+  /// Power level. Nobody can give a role with a higher rank than their own.
+  rank           Int
+  isSystem       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  permissions  RolePermission[]
+  users        User[]
+
+  @@unique([organizationId, key])
+  @@index([organizationId])
+}
+
+/// Global list of permission keys (same for every organization).
+model Permission {
+  id          String           @id @default(uuid())
+  key         String           @unique
+  description String
+  roles       RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+/// Global plan catalogue. Values are demo assumptions (see packages/shared/src/plans.ts).
+model Plan {
+  id              String         @id @default(uuid())
+  code            String         @unique
+  name            String
+  priceMonthlyBdt Int
+  maxUsers        Int
+  maxWarehouses   Int
+  maxProducts     Int
+  features        String[]
+  sortOrder       Int            @default(0)
+  isActive        Boolean        @default(true)
+  subscriptions   Subscription[] @relation("CurrentPlan")
+  pendingFor      Subscription[] @relation("PendingPlan")
+}
+
+model Subscription {
+  id                 String             @id @default(uuid())
+  organizationId     String             @unique
+  /// During a trial this is the plan whose limits apply (Growth).
+  planId             String
+  status             SubscriptionStatus
+  trialEndsAt        DateTime?
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  /// A scheduled downgrade: applied when the current period ends.
+  pendingPlanId      String?
+  pendingEffectiveAt DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  plan         Plan         @relation("CurrentPlan", fields: [planId], references: [id])
+  pendingPlan  Plan?        @relation("PendingPlan", fields: [pendingPlanId], references: [id])
+
+  @@index([status])
+}
+
+/// Server-side login session. The browser only holds a random token in an
+/// httpOnly cookie; the database stores its SHA-256 hash.
+model Session {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  revokedAt  DateTime?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// One-time tokens for invite, password reset and email verification.
+/// Only the SHA-256 hash is stored.
+model UserToken {
+  id        String           @id @default(uuid())
+  userId    String
+  purpose   UserTokenPurpose
+  tokenHash String           @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+/// Every login attempt, successful or not (failed-login monitoring and rate limiting).
+/// The email is stored even when no such user exists.
+model LoginAttempt {
+  id        String   @id @default(uuid())
+  email     String
+  userId    String?
+  ip        String?
+  success   Boolean
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+  @@index([userId, createdAt])
+}
+
+/// Append-only record of critical actions, successful and failed.
+model AuditLog {
+  id             String       @id @default(uuid())
+  /// Null for platform-level events (e.g. a failed login for an unknown email).
+  organizationId String?
+  actorUserId    String?
+  /// Dotted action name, e.g. "user.role.change", "organization.suspend".
+  action         String
+  entityType     String?
+  entityId       String?
+  outcome        AuditOutcome
+  /// Short error code or message for FAILURE rows.
+  errorMessage   String?
+  metadata       Json?
+  ip             String?
+  requestId      String?
+  createdAt      DateTime     @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?         @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, action])
+  @@index([actorUserId, createdAt])
+}
+
+/// A restricted action that needs a second person's approval (workflow 8).
+model ApprovalRequest {
+  id             String         @id @default(uuid())
+  organizationId String
+  /// What should happen when approved, e.g. "user.role.change". Executors are registered in code.
+  type           String
+  /// Input for the executor, e.g. { userId, roleKey }.
+  payload        Json
+  reason         String         @default("")
+  status         ApprovalStatus @default(PENDING)
+  requestedById  String
+  decidedById    String?
+  decidedAt      DateTime?
+  decisionNote   String?
+  /// Error text if the approved action could not be carried out.
+  executionError String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  requestedBy  User         @relation("ApprovalRequester", fields: [requestedById], references: [id])
+  decidedBy    User?        @relation("ApprovalDecider", fields: [decidedById], references: [id])
+
+  @@index([organizationId, status, createdAt])
+}
