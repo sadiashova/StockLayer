@@ -1,11 +1,5 @@
-import { ModulePlaceholder } from "@/components/module-placeholder";
+import { redirect } from "next/navigation";
 
 export default function InventoryPage() {
-  return (
-    <ModulePlaceholder
-      title="Inventory"
-      owner="Member 2"
-      items={["products", "warehouses", "stock levels", "transfers", "sales orders", "returns"]}
-    />
-  );
+  redirect("/inventory/products");
 }
