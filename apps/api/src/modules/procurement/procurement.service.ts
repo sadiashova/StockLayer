@@ -1,4 +1,6 @@
-export type PoStatus = "DRAFT" | "ISSUED" | "PARTIAL" | "COMPLETED" | "CANCELLED";
+import { BadRequestException, Injectable } from '@nestjs/common';
+
+export type PoStatus = 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED';
 
 export interface PoLineInput {
   productId: string;
@@ -20,7 +22,7 @@ export interface GrnReceiptInput {
 }
 
 export interface CreatedCostLayer {
-  tenantId: string;
+  organizationId: string;
   productId: string;
   warehouseId: string;
   grnId: string;
@@ -41,53 +43,55 @@ export interface GrnProcessResult {
   }[];
   costLayersToCreate: CreatedCostLayer[];
   stockLedgerPayloads: {
-    tenantId: string;
+    organizationId: string;
     warehouseId: string;
     productId: string;
     qtyDelta: number;
-    referenceType: "GRN";
+    referenceType: 'GRN';
     referenceId: string;
   }[];
 }
 
+export interface PlanGrnReceiptParams {
+  organizationId: string;
+  grnId: string;
+  poLines: PoLineInput[];
+  receipt: GrnReceiptInput;
+}
+
 export function derivePoStatus(lines: PoLineInput[]): PoStatus {
-  if (lines.length === 0) return "DRAFT";
+  if (lines.length === 0) return 'DRAFT';
 
   const anyReceived = lines.some((l) => l.receivedQty > 0);
   const allCompleted = lines.every((l) => l.receivedQty >= l.orderedQty);
 
-  if (allCompleted) return "COMPLETED";
-  if (anyReceived) return "PARTIAL";
-  return "ISSUED";
+  if (allCompleted) return 'COMPLETED';
+  if (anyReceived) return 'PARTIAL';
+  return 'ISSUED';
 }
 
-// Partial GRN প্রসেস: শুধু যা এসেছে তা গ্রহণ করে, CostLayer ও Member 2-এর Ledger payload বানায়
-export function planGrnReceipt(params: {
-  tenantId: string;
-  grnId: string;
-  poLines: PoLineInput[];
-  receipt: GrnReceiptInput;
-}): GrnProcessResult {
+// Partial GRN প্রসেস: শুধু যা এসেছে তা গ্রহণ করে, CostLayer ও Member 2-এর Ledger payload বানায়
+export function planGrnReceipt(params: PlanGrnReceiptParams): GrnProcessResult {
   const lineMap = new Map<string, PoLineInput>(
-    params.poLines.map((l) => [l.productId, { ...l }])
+    params.poLines.map((l) => [l.productId, { ...l }]),
   );
 
   const costLayersToCreate: CreatedCostLayer[] = [];
-  const stockLedgerPayloads: GrnProcessResult["stockLedgerPayloads"] = [];
+  const stockLedgerPayloads: GrnProcessResult['stockLedgerPayloads'] = [];
 
   for (const item of params.receipt.lines) {
     const poLine = lineMap.get(item.productId);
     if (!poLine) {
-      throw new Error(`Product ${item.productId} PO-তে নেই`);
+      throw new BadRequestException(`Product ${item.productId} PO-তে নেই`);
     }
 
     const remainingAllowed = poLine.orderedQty - poLine.receivedQty;
     if (item.receiveNowQty <= 0) {
-      throw new Error(`Receive quantity 0-এর বড় হতে হবে`);
+      throw new BadRequestException('Receive quantity 0-এর বড় হতে হবে');
     }
     if (item.receiveNowQty > remainingAllowed) {
-      throw new Error(
-        `Over-receiving blocked for ${item.productId}: max allowed ${remainingAllowed}`
+      throw new BadRequestException(
+        `Over-receiving blocked for ${item.productId}: max allowed ${remainingAllowed}`,
       );
     }
 
@@ -95,7 +99,7 @@ export function planGrnReceipt(params: {
     poLine.receivedQty = Number((poLine.receivedQty + item.receiveNowQty).toFixed(4));
 
     costLayersToCreate.push({
-      tenantId: params.tenantId,
+      organizationId: params.organizationId,
       productId: item.productId,
       warehouseId: params.receipt.warehouseId,
       grnId: params.grnId,
@@ -106,11 +110,11 @@ export function planGrnReceipt(params: {
     });
 
     stockLedgerPayloads.push({
-      tenantId: params.tenantId,
+      organizationId: params.organizationId,
       warehouseId: params.receipt.warehouseId,
       productId: item.productId,
       qtyDelta: item.receiveNowQty,
-      referenceType: "GRN",
+      referenceType: 'GRN',
       referenceId: params.grnId,
     });
   }
@@ -130,4 +134,15 @@ export function planGrnReceipt(params: {
     costLayersToCreate,
     stockLedgerPayloads,
   };
+}
+
+@Injectable()
+export class ProcurementService {
+  derivePoStatus(lines: PoLineInput[]): PoStatus {
+    return derivePoStatus(lines);
+  }
+
+  planGrnReceipt(params: PlanGrnReceiptParams): GrnProcessResult {
+    return planGrnReceipt(params);
+  }
 }

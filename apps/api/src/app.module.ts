@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './core/config/env.validation.js';
 import { PrismaModule } from './core/prisma/prisma.module.js';
 import { HealthController } from './health/health.controller.js';
+import { ProcurementModule } from './modules/procurement/procurement.module.js';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { HealthController } from './health/health.controller.js';
       validate: validateEnv,
     }),
     PrismaModule,
+    ProcurementModule,
   ],
   controllers: [HealthController],
 })

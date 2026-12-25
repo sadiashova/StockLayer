@@ -1,3 +1,5 @@
+import { Injectable } from '@nestjs/common';
+
 export interface CostLayerInput {
   id: string;
   remainingQty: number;
@@ -12,19 +14,26 @@ export interface FifoResult {
   shortageQty: number;
 }
 
-// FIFO: সবচেয়ে পুরোনো receipt layer থেকে আগে খরচ কাটে
+export interface ReorderCalculationParams {
+  maxStock: number;
+  availableStock: number;
+  reservedStock?: number;
+  pendingPoQty?: number;
+}
+
+// FIFO: সবচেয়ে পুরোনো receipt layer থেকে আগে খরচ কাটে
 export function calculateFifoIssue(
   layers: CostLayerInput[],
-  issueQty: number
+  issueQty: number,
 ): FifoResult {
   const sorted = [...layers].sort(
-    (a, b) => a.receivedAt.getTime() - b.receivedAt.getTime()
+    (a, b) => a.receivedAt.getTime() - b.receivedAt.getTime(),
   );
 
   let needed = issueQty;
   let totalCogs = 0;
-  const consumedLayers: FifoResult["consumedLayers"] = [];
-  const remainingLayers: FifoResult["remainingLayers"] = [];
+  const consumedLayers: FifoResult['consumedLayers'] = [];
+  const remainingLayers: FifoResult['remainingLayers'] = [];
 
   for (const layer of sorted) {
     if (needed <= 0) {
@@ -66,12 +75,12 @@ export function calculateFifoIssue(
   };
 }
 
-// WAC: নতুন রিসিটের পর গড় খরচ বের করে
+// WAC: নতুন রিসিটের পর গড় খরচ বের করে
 export function calculateWacAfterReceipt(
   currentQty: number,
   currentAvgCost: number,
   receiptQty: number,
-  receiptUnitCost: number
+  receiptUnitCost: number,
 ): { newQty: number; newAvgCost: number } {
   const totalQty = currentQty + receiptQty;
   if (totalQty <= 0) return { newQty: 0, newAvgCost: 0 };
@@ -83,17 +92,39 @@ export function calculateWacAfterReceipt(
   };
 }
 
-// Suggested Reorder Quantity: available + pending PO বিবেচনায়
-export function calculateSuggestedReorder(params: {
-  maxStock: number;
-  availableStock: number;
-  reservedStock?: number;
-  pendingPoQty?: number;
-}): number {
+// Suggested Reorder Quantity: available + pending PO বিবেচনায়
+export function calculateSuggestedReorder(
+  params: ReorderCalculationParams,
+): number {
   const effectiveStock =
     params.availableStock -
     (params.reservedStock ?? 0) +
     (params.pendingPoQty ?? 0);
 
   return Math.max(0, Number((params.maxStock - effectiveStock).toFixed(4)));
+}
+
+@Injectable()
+export class CostingService {
+  calculateFifoIssue(layers: CostLayerInput[], issueQty: number): FifoResult {
+    return calculateFifoIssue(layers, issueQty);
+  }
+
+  calculateWacAfterReceipt(
+    currentQty: number,
+    currentAvgCost: number,
+    receiptQty: number,
+    receiptUnitCost: number,
+  ): { newQty: number; newAvgCost: number } {
+    return calculateWacAfterReceipt(
+      currentQty,
+      currentAvgCost,
+      receiptQty,
+      receiptUnitCost,
+    );
+  }
+
+  calculateSuggestedReorder(params: ReorderCalculationParams): number {
+    return calculateSuggestedReorder(params);
+  }
 }
