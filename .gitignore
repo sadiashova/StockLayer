@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+
+# builds
+dist/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets: NEVER commit real env files (only .env.example)
+.env
+.env.*
+!.env.example
+
+# tests
+coverage/
+playwright-report/
+test-results/
+
+# generated Prisma client
+apps/api/src/generated/
+
+# misc
+.DS_Store
+*.pem
+*.log
+.vercel

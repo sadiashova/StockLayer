@@ -1,0 +1,22 @@
+{
+  "name": "@stocklayer/shared",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Constants and types shared by the API and the web app (permission keys, role keys, API types).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.2"
+  }
+}
