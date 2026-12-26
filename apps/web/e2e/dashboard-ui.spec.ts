@@ -2,22 +2,25 @@ import { expect, test } from "@playwright/test";
 import { hasHorizontalOverflow, loginAndWait } from "./helpers";
 
 test.describe("Phase 5: dashboard and shared UI", () => {
-  test("dashboard shows real platform numbers and clearly labelled sample widgets", async ({ page }) => {
-    await loginAndWait(page, "owner@ctgwholesale.test");
+  // Integration: the sample widgets were replaced by live data (demo inventory seed for Dhaka).
+  test("dashboard shows real platform numbers and live inventory and finance widgets", async ({ page }) => {
+    await loginAndWait(page, "owner@dhakatraders.test");
     await expect(page.getByText("Team members")).toBeVisible();
     await expect(page.getByText("User seats used")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Getting started" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
-    const sample = page.getByRole("region", { name: "Stock value by warehouse (sample data)" });
-    await expect(sample.getByText("Sample data", { exact: true })).toBeVisible();
-    await expect(sample.getByText(/not real/)).toBeVisible();
-    await sample.getByRole("button", { name: "View as table" }).click();
-    await expect(sample.getByRole("cell", { name: "Tejgaon" })).toBeVisible();
+    await expect(page.getByText("Sample data", { exact: true })).toHaveCount(0);
+    const value = page.getByRole("region", { name: "Stock value by warehouse (FIFO cost)" });
+    await value.getByRole("button", { name: "View as table" }).click();
+    await expect(value.getByRole("cell", { name: "Tejgaon Main Warehouse" })).toBeVisible();
+    const low = page.getByRole("region", { name: "Low stock items" });
+    await expect(low.getByText("Miniket rice 25 kg")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Gross profit by month (FIFO)" })).toBeVisible();
   });
 
   test("widgets follow permissions: Sales Manager sees inventory widgets but not profit or activity", async ({ page }) => {
     await loginAndWait(page, "sales@dhakatraders.test");
-    await expect(page.getByRole("region", { name: "Low stock items (sample data)" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Low stock items" })).toBeVisible();
     await expect(page.getByRole("region", { name: /Gross profit/ })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
   });
@@ -43,10 +46,13 @@ test.describe("Phase 5: dashboard and shared UI", () => {
     await expect(add).toBeFocused();
   });
 
-  test("module pages of teammates explain who builds them", async ({ page }) => {
+  // Integration: the teammates' placeholder pages were replaced by their real modules.
+  test("module pages of teammates are live: Inventory and Procurement open real pages", async ({ page }) => {
     await loginAndWait(page, "owner@dhakatraders.test");
     await page.getByRole("link", { name: "Inventory" }).first().click();
-    await expect(page.getByText("This module is being built by Member 2")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Products", level: 1 })).toBeVisible();
+    await page.getByRole("link", { name: "Procurement & finance" }).first().click();
+    await expect(page.getByRole("heading", { name: "Purchase orders", level: 1 })).toBeVisible();
   });
 
   test("@mobile dashboard fits the phone screen and the menu opens", async ({ page }) => {

@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { TextField, SelectField } from "@/components/ui/form";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
-import { api, ApiError } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
@@ -251,7 +251,7 @@ function AdjustStockDialog({
       });
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

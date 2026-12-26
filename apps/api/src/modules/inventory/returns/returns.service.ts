@@ -40,7 +40,7 @@ export class ReturnsService {
         salesOrder: { select: { id: true, orderNumber: true, customerName: true } },
         warehouse: { select: { id: true, name: true } },
         items: {
-          include: { product: { select: { id: true, sku: true, name: true } } },
+          include: { product: { select: { id: true, sku: true, name: true, unitLabel: true } } },
         },
       },
     });

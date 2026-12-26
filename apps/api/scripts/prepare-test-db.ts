@@ -1,5 +1,5 @@
 // Prepares the TEST database for browser (Playwright) tests:
-// apply migrations, empty all tables, load the demo seed.
+// apply migrations, empty all tables, load the demo seed (platform + Dhaka inventory demo).
 // It reads DATABASE_URL_TEST and refuses anything that is not a *_test database.
 //   npm run test:db:prepare -w @stocklayer/api
 import { execSync } from 'node:child_process';
@@ -7,6 +7,7 @@ import { config } from 'dotenv';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { seedDemo } from '../src/modules/platform/onboarding/seed-demo.js';
+import { seedInventoryDemo } from '../src/modules/inventory/demo/seed-inventory-demo.js';
 import { resetDatabase } from '../test/support/db.js';
 
 config({ path: '../../.env', quiet: true });
@@ -20,6 +21,7 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: test
 try {
   await resetDatabase(prisma);
   await seedDemo(prisma);
+  await seedInventoryDemo(prisma);
   console.log(`Test database "${dbName}" migrated, emptied and seeded.`);
 } finally {
   await prisma.$disconnect();

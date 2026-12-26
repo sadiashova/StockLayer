@@ -101,3 +101,14 @@ export function apiUrl(path: string, query?: Record<string, string | number | un
     : "";
   return `/api/v1${path}${qs}`;
 }
+
+/**
+ * Text for an error alert: the server message, plus the field messages when the
+ * server said "Some fields need attention." (e.g. a line in a list of items),
+ * so the user always sees what to fix.
+ */
+export function errorText(err: unknown, fallback = "Something went wrong."): string {
+  if (!(err instanceof ApiError)) return fallback;
+  const details = Object.values(err.fields);
+  return err.code === "VALIDATION_FAILED" && details.length ? `${err.message} ${details.join(" ")}` : err.message;
+}

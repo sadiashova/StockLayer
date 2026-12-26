@@ -263,7 +263,13 @@ Goal: finish authentication, join all three members' work into one running proje
 - [x] Step 1: fetched; newest Member 3 = `feat/procurement-prisma-tx` (contains `shuvro3/procurement-finance`).
 - [x] Step 2: auth review; added optional SMTP sending (`8b5572c`). Unit 200/200, API e2e 96/96 at that commit.
 - [x] Step 3: merged Member 2 and Member 3 with `--no-ff`; `app.module.ts` conflict resolved (all modules kept).
-- [ ] Step 4: fix integration problems (schema, migration, tenancy, locks, FIFO/WAC wiring, pages, demo seed).
-- [ ] Step 5: tests for the full chain.
+- [ ] Step 4: fix integration problems.
+  - [x] schema + additive migration `20261226090000_inventory_procurement` (commit `ce6b338`)
+  - [x] API rework: locks, FIFO layers, COGS, backorder, transfers, returns, counts, GRN -> stock + WAC,
+        suppliers/PO lifecycle, reorder, finance reports, dashboard widgets (commit `c604d73`)
+  - [x] web pages: transfers, procurement (POs, suppliers, reorder), finance, live dashboard widgets,
+        returns form from a sales order, backorder + allocate on sales
+  - [x] demo inventory seed (FIFO 16,000 / WAC 110), also used by the browser tests
+- [ ] Step 5: tests for the full chain. Done so far: `test/integration.e2e-spec.ts` 18/18; all API e2e 97/97 before it.
 - [ ] Step 6: documents, `docs/INTEGRATION_CHANGES.md`.
 - [ ] Step 7: `docs/REMAINING_WORK.md` and team messages.

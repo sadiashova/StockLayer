@@ -7,7 +7,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { TextField, SelectField } from "@/components/ui/form";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { formatDateTime } from "@/lib/format";
@@ -16,6 +16,7 @@ type ReturnRow = {
   id: string;
   returnNumber: string;
   status: string;
+  salesOrder: { id: string; orderNumber: string; customerName: string } | null;
   _count: { items: number };
   createdAt: string;
 };
@@ -32,7 +33,6 @@ type ReturnDetail = ReturnRow & {
 };
 
 type WarehouseOption = { id: string; name: string; code: string };
-type ProductOption = { id: string; sku: string; name: string };
 
 const statusTone = {
   REQUESTED: "warning",
@@ -41,8 +41,6 @@ const statusTone = {
   QUARANTINED: "danger",
   DISPOSED: "danger",
 } as const;
-
-type ReturnItem = { productId: string; quantityReturned: string; note: string };
 
 export default function ReturnsPage() {
   const { can } = useSession();
@@ -83,6 +81,7 @@ export default function ReturnsPage() {
         </Badge>
       ),
     },
+    { key: "order", header: "Sales order", render: (r) => r.salesOrder?.orderNumber ?? "—" },
     { key: "items", header: "Items", render: (r) => r._count.items },
     { key: "createdAt", header: "Created", render: (r) => formatDateTime(r.createdAt) },
     {
@@ -102,7 +101,7 @@ export default function ReturnsPage() {
     <>
       <PageHeader
         title="Product Returns"
-        description="Record and inspect returned products."
+        description="Record goods sent back from a sales order, then inspect them: restock (at the cost they were sold for), damaged or quarantine."
         actions={
           can("sales.manage") ? (
             <Button onClick={() => setCreating(true)}>Create return</Button>
@@ -150,6 +149,24 @@ export default function ReturnsPage() {
   );
 }
 
+type SoldOrder = {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  status: string;
+  warehouse: { id: string; name: string };
+  items: {
+    id: string;
+    quantityDispatched: string;
+    unitPrice: string;
+    product: { id: string; sku: string; name: string; unitLabel: string };
+  }[];
+};
+
+/**
+ * A return always starts from a sales order: pick the order, then enter how many
+ * units of each dispatched line came back (the API refuses more than was sent).
+ */
 function CreateReturnDialog({
   warehouseOptions,
   onClose,
@@ -159,119 +176,108 @@ function CreateReturnDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
-  const productOptions = (products.data?.items ?? []).map((p) => ({
-    value: p.id,
-    label: `${p.sku} — ${p.name}`,
+  const fulfilled = useApi<{ id: string; orderNumber: string; customerName: string }[]>("/inventory/sales", { status: "FULFILLED" });
+  const partial = useApi<{ id: string; orderNumber: string; customerName: string }[]>("/inventory/sales", { status: "PARTIALLY_FULFILLED" });
+  const orderOptions = [...(fulfilled.data ?? []), ...(partial.data ?? [])].map((o) => ({
+    value: o.id,
+    label: `${o.orderNumber}${o.customerName ? ` — ${o.customerName}` : ""}`,
   }));
 
+  const [order, setOrder] = useState<SoldOrder | null>(null);
   const [warehouseId, setWarehouseId] = useState("");
-  const [salesOrderId, setSalesOrderId] = useState("");
-  const [items, setItems] = useState<ReturnItem[]>([{ productId: "", quantityReturned: "", note: "" }]);
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function updateItem(i: number, field: keyof ReturnItem, value: string) {
-    setItems((prev) => prev.map((item, idx) => (idx === i ? { ...item, [field]: value } : item)));
+  async function pickOrder(id: string) {
+    setOrder(null);
+    setQty({});
+    if (!id) return;
+    try {
+      setOrder(await api<SoldOrder>(`/inventory/sales/${id}`));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not load the order.");
+    }
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!warehouseId) { setError("Warehouse is required."); return; }
-    const validItems = items.filter((it) => it.productId && parseFloat(it.quantityReturned) > 0);
-    if (!validItems.length) { setError("Add at least one item with a positive quantity."); return; }
+    if (!order) { setError("Choose the sales order the goods came from."); return; }
+    const lines = order.items.filter((i) => parseFloat(qty[i.id] ?? "") > 0);
+    if (!lines.length) { setError("Enter a returned quantity for at least one line."); return; }
     setBusy(true); setError(null);
     try {
       await api("/inventory/returns", {
         method: "POST",
         body: {
-          warehouseId,
-          salesOrderId: salesOrderId || undefined,
+          salesOrderId: order.id,
+          warehouseId: warehouseId || undefined,
           note: note || undefined,
-          items: validItems.map((it) => ({
-            productId: it.productId,
-            quantityReturned: parseFloat(it.quantityReturned),
-            note: it.note || undefined,
+          items: lines.map((i) => ({
+            salesOrderItemId: i.id,
+            quantityReturned: parseFloat(qty[i.id]!),
+            note: itemNotes[i.id] || undefined,
           })),
         },
       });
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(errorText(err));
     } finally { setBusy(false); }
   }
 
   return (
     <Dialog open onClose={onClose} title="Create return">
-      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
         {error && <Alert tone="danger">{error}</Alert>}
         <SelectField
-          label="Return to warehouse"
-          value={warehouseId}
-          onChange={(e) => setWarehouseId(e.target.value)}
-          placeholder="Select warehouse"
-          options={warehouseOptions}
+          label="Sales order"
+          value={order?.id ?? ""}
+          onChange={(e) => void pickOrder(e.target.value)}
+          placeholder={fulfilled.loading ? "Loading…" : orderOptions.length ? "Select the order" : "No dispatched orders yet"}
+          options={orderOptions}
           required
         />
-        <TextField
-          label="Sales order ID (optional)"
-          value={salesOrderId}
-          onChange={(e) => setSalesOrderId(e.target.value)}
-          hint="Link to the original sales order if known"
-          data-autofocus
-        />
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium">Returned items</p>
-          {items.map((item, i) => (
-            <div key={i} className="rounded-lg border border-border p-3 flex flex-col gap-2">
-              <div className="flex gap-2 items-end">
-                <div className="flex-1">
-                  <SelectField
-                    label="Product"
-                    value={item.productId}
-                    onChange={(e) => updateItem(i, "productId", e.target.value)}
-                    placeholder="Select product"
-                    options={productOptions}
-                  />
+        {order && (
+          <>
+            <SelectField
+              label="Return to warehouse"
+              value={warehouseId}
+              onChange={(e) => setWarehouseId(e.target.value)}
+              placeholder={`Same as the sale (${order.warehouse.name})`}
+              options={warehouseOptions}
+            />
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">Returned items</p>
+              {order.items.filter((i) => Number(i.quantityDispatched) > 0).map((i) => (
+                <div key={i.id} className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                  <p className="text-sm">
+                    <span className="font-medium">{i.product.name}</span>{" "}
+                    <span className="text-xs text-muted">dispatched {Number(i.quantityDispatched).toLocaleString()} {i.product.unitLabel}</span>
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
+                    <TextField
+                      label="Qty returned"
+                      type="number"
+                      min="0"
+                      inputMode="decimal"
+                      value={qty[i.id] ?? ""}
+                      onChange={(e) => setQty((p) => ({ ...p, [i.id]: e.target.value }))}
+                    />
+                    <TextField
+                      label="Reason"
+                      value={itemNotes[i.id] ?? ""}
+                      onChange={(e) => setItemNotes((p) => ({ ...p, [i.id]: e.target.value }))}
+                    />
+                  </div>
                 </div>
-                <div className="w-28">
-                  <TextField
-                    label="Qty"
-                    type="number"
-                    value={item.quantityReturned}
-                    onChange={(e) => updateItem(i, "quantityReturned", e.target.value)}
-                  />
-                </div>
-                {items.length > 1 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    type="button"
-                    onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
-                  >
-                    ✕
-                  </Button>
-                )}
-              </div>
-              <TextField
-                label="Item note"
-                value={item.note}
-                onChange={(e) => updateItem(i, "note", e.target.value)}
-                hint="Reason for return"
-              />
+              ))}
             </div>
-          ))}
-          <Button
-            variant="secondary"
-            size="sm"
-            type="button"
-            onClick={() => setItems((prev) => [...prev, { productId: "", quantityReturned: "", note: "" }])}
-          >
-            + Add item
-          </Button>
-        </div>
-        <TextField label="Overall note" value={note} onChange={(e) => setNote(e.target.value)} />
+            <TextField label="Overall note" value={note} onChange={(e) => setNote(e.target.value)} />
+          </>
+        )}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={busy}>Create return</Button>
@@ -311,7 +317,7 @@ function InspectReturnDialog({
       });
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(errorText(err));
     } finally { setBusy(false); }
   }
 

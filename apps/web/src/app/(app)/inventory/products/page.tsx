@@ -7,7 +7,7 @@ import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { TextField, SelectField } from "@/components/ui/form";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
-import { api, ApiError } from "@/lib/api";
+import { api, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi, useDebounced } from "@/lib/use-api";
 
@@ -87,7 +87,7 @@ export default function ProductsPage() {
       setStatusChange(null);
       products.reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setActionError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -332,7 +332,7 @@ function ProductDialog({
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(errorText(err));
     } finally {
       setBusy(false);
     }

@@ -4,10 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
-import { TextField, SelectField } from "@/components/ui/form";
+import { CheckboxField, TextField, SelectField } from "@/components/ui/form";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 import { formatDateTime } from "@/lib/format";
@@ -28,6 +28,7 @@ type SalesOrderDetail = SalesOrderRow & {
     quantityOrdered: string;
     quantityReserved: string;
     quantityDispatched: string;
+    quantityBackordered: string;
     unitPrice: string;
     status: string;
     product: { id: string; sku: string; name: string; unitLabel: string };
@@ -74,7 +75,7 @@ export default function SalesPage() {
       setCancelling(null);
       orders.reload();
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setActionError(errorText(err));
     } finally { setBusy(false); }
   }
 
@@ -125,7 +126,7 @@ export default function SalesPage() {
               Fulfill
             </Button>
           )}
-          {(o.status === "CONFIRMED" || o.status === "DRAFT") && can("sales.manage") && (
+          {(o.status === "CONFIRMED" || o.status === "DRAFT" || o.status === "PARTIALLY_FULFILLED") && can("sales.manage") && (
             <Button size="sm" variant="ghost" onClick={() => setCancelling(o)}>
               Cancel
             </Button>
@@ -139,7 +140,7 @@ export default function SalesPage() {
     <>
       <PageHeader
         title="Sales Orders"
-        description="Create and fulfill customer orders."
+        description="Create orders (stock is reserved at once; short stock is refused unless you allow a backorder) and dispatch them."
         actions={
           can("sales.manage") ? (
             <Button onClick={() => setCreating(true)}>New order</Button>
@@ -169,10 +170,10 @@ export default function SalesPage() {
         <CreateSalesOrderDialog
           warehouseOptions={warehouseOptions}
           onClose={() => setCreating(false)}
-          onSaved={() => {
+          onSaved={(backordered) => {
             setCreating(false);
             orders.reload();
-            toast("Sales order created and stock reserved.");
+            toast(backordered > 0 ? `Order created. ${backordered} unit(s) are on backorder.` : "Sales order created and stock reserved.");
           }}
         />
       )}
@@ -181,10 +182,10 @@ export default function SalesPage() {
         <FulfillOrderDialog
           order={fulfilling}
           onClose={() => setFulfilling(null)}
-          onSaved={() => {
+          onSaved={(message) => {
             setFulfilling(null);
             orders.reload();
-            toast("Fulfillment recorded.");
+            toast(message);
           }}
         />
       )}
@@ -211,7 +212,7 @@ function CreateSalesOrderDialog({
 }: {
   warehouseOptions: { value: string; label: string }[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (backordered: number) => void;
 }) {
   const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
   const productOptions = (products.data?.items ?? []).map((p) => ({
@@ -223,6 +224,7 @@ function CreateSalesOrderDialog({
   const [customerName, setCustomerName] = useState("");
   const [items, setItems] = useState<OrderItem[]>([{ productId: "", quantityOrdered: "", unitPrice: "" }]);
   const [note, setNote] = useState("");
+  const [allowBackorder, setAllowBackorder] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -239,12 +241,13 @@ function CreateSalesOrderDialog({
     if (!validItems.length) { setError("Add at least one item with a positive quantity and price."); return; }
     setBusy(true); setError(null);
     try {
-      await api("/inventory/sales", {
+      const created = await api<SalesOrderDetail>("/inventory/sales", {
         method: "POST",
         body: {
           warehouseId,
           customerName: customerName || undefined,
           note: note || undefined,
+          allowBackorder,
           items: validItems.map((it) => ({
             productId: it.productId,
             quantityOrdered: parseFloat(it.quantityOrdered),
@@ -252,9 +255,9 @@ function CreateSalesOrderDialog({
           })),
         },
       });
-      onSaved();
+      onSaved(created.items.reduce((sum, i) => sum + Number(i.quantityBackordered), 0));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(errorText(err));
     } finally { setBusy(false); }
   }
 
@@ -327,6 +330,12 @@ function CreateSalesOrderDialog({
           </Button>
         </div>
         <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
+        <CheckboxField
+          label="Allow backorder"
+          hint="If stock is short, reserve what is there and keep the rest as a backorder. Otherwise the order is refused."
+          checked={allowBackorder}
+          onChange={(e) => setAllowBackorder(e.target.checked)}
+        />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={busy}>Create order</Button>
@@ -343,8 +352,10 @@ function FulfillOrderDialog({
 }: {
   order: SalesOrderDetail;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (message: string) => void;
 }) {
+  const backordered = order.items.reduce((sum, i) => sum + Number(i.quantityBackordered), 0);
+  const [allocating, setAllocating] = useState(false);
   const [dispatched, setDispatched] = useState<Record<string, string>>(
     Object.fromEntries(order.items.map((i) => [i.id, ""])),
   );
@@ -366,16 +377,36 @@ function FulfillOrderDialog({
             })),
         },
       });
-      onSaved();
+      onSaved("Dispatch recorded. Stock, cost and profit are updated.");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+      setError(errorText(err));
     } finally { setBusy(false); }
+  }
+
+  async function allocate() {
+    setAllocating(true); setError(null);
+    try {
+      const updated = await api<SalesOrderDetail>(`/inventory/sales/${order.id}/allocate`, { method: "PATCH" });
+      const left = updated.items.reduce((sum, i) => sum + Number(i.quantityBackordered), 0);
+      onSaved(left > 0 ? `Stock allocated. ${left} unit(s) still on backorder.` : "All backordered units are now reserved.");
+    } catch (err) {
+      setError(errorText(err));
+    } finally { setAllocating(false); }
   }
 
   return (
     <Dialog open onClose={onClose} title={`Fulfill order ${order.orderNumber}`} description="Enter the quantity dispatched for each item.">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         {error && <Alert tone="danger">{error}</Alert>}
+        {backordered > 0 && (
+          <Alert
+            tone="warning"
+            title={`${backordered.toLocaleString()} unit(s) on backorder`}
+            action={<Button size="sm" variant="secondary" loading={allocating} onClick={() => void allocate()}>Allocate arrived stock</Button>}
+          >
+            When new stock has arrived, reserve it for this order first.
+          </Alert>
+        )}
         {order.items.map((item) => {
           const remaining = Number(item.quantityReserved) - Number(item.quantityDispatched);
           return (
@@ -388,6 +419,7 @@ function FulfillOrderDialog({
                 Ordered: {Number(item.quantityOrdered).toLocaleString()} ·
                 Reserved: {Number(item.quantityReserved).toLocaleString()} ·
                 Already dispatched: {Number(item.quantityDispatched).toLocaleString()} ·
+                {Number(item.quantityBackordered) > 0 ? ` Backordered: ${Number(item.quantityBackordered).toLocaleString()} ·` : ""}
                 Remaining: {remaining.toLocaleString()} {item.product.unitLabel}
               </p>
               <TextField

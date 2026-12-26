@@ -130,7 +130,7 @@ function DashboardContent() {
               <div className="grid gap-6 md:grid-cols-2">
                 {widgets.map((w) => (
                   <WidgetFrame key={w.id} title={w.title} owner={w.owner} sample={w.sample}>
-                    {w.render()}
+                    {w.render(data.widgets)}
                   </WidgetFrame>
                 ))}
               </div>

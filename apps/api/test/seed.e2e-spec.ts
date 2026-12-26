@@ -2,6 +2,7 @@ import { ALL_PERMISSIONS } from '@stocklayer/shared';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
 import { verifyPassword } from '../src/core/auth/password.js';
 import { DEMO_PASSWORD, seedDemo } from '../src/modules/platform/onboarding/seed-demo.js';
+import { seedInventoryDemo } from '../src/modules/inventory/demo/seed-inventory-demo.js';
 import { createTestPrisma, resetDatabase } from './support/db.js';
 
 describe('Phase 1: migration + demo seed (test database)', () => {
@@ -73,5 +74,35 @@ describe('Phase 1: migration + demo seed (test database)', () => {
         data: { name: 'Copy', email: 'info@dhakatraders.test', businessType: 'OTHER' },
       }),
     ).rejects.toMatchObject({ code: 'P2002' });
+  });
+
+  it('inventory demo (Dhaka): the brief FIFO/WAC example, consistent stock, and safe to run twice', async () => {
+    const first = await seedInventoryDemo(prisma);
+    expect(first).toEqual({ created: true, riceFifoCogs: 16000, riceWacCogs: 16500, riceAverageCost: 110 });
+    const dhaka = await prisma.organization.findUniqueOrThrow({ where: { email: 'info@dhakatraders.test' } });
+    const counts = async () => ({
+      products: await prisma.product.count(),
+      layers: await prisma.costLayer.count(),
+      movements: await prisma.stockMovement.count(),
+      orders: await prisma.salesOrder.count(),
+    });
+    const before = await counts();
+    expect(before.products).toBe(4);
+    expect(await prisma.purchaseOrder.count({ where: { organizationId: dhaka.id, status: 'PARTIAL' } })).toBe(1);
+    expect(await prisma.stockTransfer.count({ where: { status: 'PENDING_APPROVAL' } })).toBe(1);
+    expect(await prisma.stockReconciliation.count({ where: { status: 'PENDING_APPROVAL' } })).toBe(1);
+
+    const second = await seedInventoryDemo(prisma);
+    expect(second).toEqual({ created: false, riceFifoCogs: 16000, riceWacCogs: 16500, riceAverageCost: 110 });
+    expect(await counts()).toEqual(before);
+
+    // Cost layers cover exactly the sellable stock (AVAILABLE + RESERVED) everywhere.
+    const balances = await prisma.stockBalance.groupBy({ by: ['productId', 'warehouseId'], where: { quality: { in: ['AVAILABLE', 'RESERVED'] } }, _sum: { quantity: true } });
+    for (const b of balances) {
+      const layers = await prisma.costLayer.aggregate({ where: { productId: b.productId, warehouseId: b.warehouseId }, _sum: { remainingQty: true } });
+      expect(Number(layers._sum.remainingQty ?? 0)).toBe(Number(b._sum.quantity ?? 0));
+    }
+    // Other organizations get no inventory demo data.
+    expect(await prisma.product.count({ where: { organizationId: { not: dhaka.id } } })).toBe(0);
   });
 });
