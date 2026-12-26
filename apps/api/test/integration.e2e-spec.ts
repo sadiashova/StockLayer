@@ -167,7 +167,11 @@ describe('Integration: full chain across the three modules (e2e)', () => {
     expect(back.status).toBe(201);
     expect(Number(back.body.items[0].quantityReserved)).toBe(200);
     expect(Number(back.body.items[0].quantityBackordered)).toBe(50);
-    // Nothing more to allocate yet; cancel gives the reservation back.
+    // Allocating before new stock arrives reserves nothing more; cancel gives the reservation back.
+    const allocate = await as.sales!.patch(`/inventory/sales/${back.body.id}/allocate`);
+    expect(allocate.status).toBe(200);
+    expect(Number(allocate.body.items[0].quantityBackordered)).toBe(50);
+    expect((await as.warehouse!.patch(`/inventory/sales/${back.body.id}/allocate`)).status).toBe(403);
     expect((await as.sales!.patch(`/inventory/sales/${back.body.id}/cancel`)).status).toBe(200);
     expect(await stockOf(ids.rice, ids.main)).toBe(200);
     expect(await stockOf(ids.rice, ids.main, 'RESERVED')).toBe(0);
