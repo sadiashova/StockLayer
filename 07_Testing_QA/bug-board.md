@@ -1,4 +1,4 @@
-# Bug tracking board (Member 1)
+# Bug tracking board
 
 Workflow: Open → In Progress → Fixed → Ready for QA → Retesting → Closed.
 These are the real defects found while building and testing Phases 1 to 7. Every one is **Closed**, and the test
@@ -101,3 +101,26 @@ Summary: 10 defects. Critical 0 · High 1 · Medium 3 · Low 6. Open 0.
 - **Severity / priority**: Low / Medium (wrong QA evidence would mislead markers). **Owner**: Member 1.
 - **Evidence**: `black-box-cases.md` mapping.
 - **Fix**: titles corrected after re-reading the brief. **Retest**: `grep "BB-"` mapping matches the brief. **Status**: Closed.
+
+## Integration defects (found when the three members' work was joined, 2026-12-26)
+
+Details and how each was confirmed: `docs/INTEGRATION_CHANGES.md` section 2. All are **Closed** on
+`integration/full-project` (commits ce6b338, c604d73, d0079c9) and each has a test in the integration suites.
+
+| ID | Title | Severity | Priority | Status | Fixed in commit |
+|---|---|---|---|---|---|
+| I-1 | Prisma client could not be generated after the merge (missing `Organization` relations) | **Critical** | High | Closed | ce6b338 |
+| I-2 | Procurement models used cuid ids and no relations | Medium | Medium | Closed | ce6b338 |
+| I-3 | Child rows had no `organizationId`; nested creates not tenant-scoped | **High** | High | Closed | ce6b338, c604d73 |
+| I-4 | Product/warehouse ids from the request not checked against the organization | **High** | High | Closed | c604d73 |
+| I-5 | No row locks: double dispatch / overselling the last unit possible | **High** | High | Closed | c604d73 |
+| I-6 | Dispatch ledger balance wrong and no cost recorded | **High** | High | Closed | c604d73 |
+| I-7 | Short order threw an error; no backorder rule | Medium | High | Closed | c604d73 |
+| I-8 | Self-approval possible for transfers and stock counts | **High** | High | Closed | c604d73 |
+| I-9 | Returns not checked against what was sold | **High** | High | Closed | c604d73 |
+| I-10 | Document numbers from `count() + 1` (duplicates under load) | Medium | Medium | Closed | c604d73 |
+| I-11 | Procurement controller had no access decorators and took `organizationId` from the body | **Critical** | High | Closed | c604d73 |
+| I-12 | Goods receipt did not add stock | **High** | High | Closed | c604d73 |
+| I-13 | Web pages called a missing route and used `pageSize=200` | Medium | Medium | Closed | c604d73, d0079c9 |
+| I-14 | Transfers page missing; procurement/finance placeholders; dashboard sample data | Medium | Medium | Closed | d0079c9 |
+| I-15 | Plan-limit counters for products and warehouses never registered | Medium | Medium | Closed | c604d73 |

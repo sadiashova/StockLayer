@@ -1,8 +1,8 @@
-# Database design and ERD (platform part, Member 1)
+# Database design and ERD (all three parts)
 
 Database: PostgreSQL. Schema files: `apps/api/prisma/schema/platform.prisma` (Member 1),
 `inventory.prisma` (Member 2), `procurement.prisma` (Member 3). Migrations: `apps/api/prisma/migrations`
-(first: `20261224190133_platform_init`). All ids are UUIDs.
+(first: `20261224190133_platform_init`; inventory + procurement: `20261226090000_inventory_procurement`, additive). All ids are UUIDs.
 
 ## 1. ERD
 
@@ -134,11 +134,70 @@ erDiagram
   }
 ```
 
+### Inventory and procurement (integrated, 2026-12-26)
+
+Every table below also has `organizationId` → `Organization` (omitted from the diagram for readability).
+
+```mermaid
+erDiagram
+  Category ||--o{ Product : groups
+  Product ||--o{ ProductBatch : "has batches"
+  Warehouse ||--o{ StockBalance : holds
+  Product ||--o{ StockBalance : "per quality"
+  Product ||--o{ StockMovement : ledger
+  Warehouse ||--o{ StockTransfer : "from / to"
+  StockTransfer ||--o{ TransferItem : lines
+  SalesOrder ||--o{ SalesOrderItem : lines
+  SalesOrder ||--o{ ProductReturn : "returned from"
+  ProductReturn ||--o{ ReturnItem : lines
+  SalesOrderItem ||--o{ ReturnItem : "is returned by"
+  StockReconciliation ||--o{ ReconciliationLine : lines
+  Supplier ||--o{ PurchaseOrder : supplies
+  PurchaseOrder ||--o{ PurchaseOrderItem : lines
+  PurchaseOrder ||--o{ GoodsReceiptNote : "received by"
+  GoodsReceiptNote ||--o{ CostLayer : creates
+  ProductBatch ||--o{ CostLayer : "batch / expiry"
+  CostLayer ||--o{ CostLayerConsumption : "used by"
+  SalesOrderItem ||--o{ CogsEntry : "revenue and cost"
+  CostLayer {
+    uuid id PK
+    uuid productId FK
+    uuid warehouseId FK
+    enum source "GRN | TRANSFER_IN | RETURN | ADJUSTMENT"
+    decimal receivedQty
+    decimal remainingQty
+    decimal unitCost
+    datetime receivedAt "FIFO order"
+    datetime expiresAt "BB-08"
+  }
+  CostLayerConsumption {
+    uuid costLayerId FK
+    enum reason "SALE | TRANSFER_OUT | ADJUSTMENT"
+    string referenceId "order line / transfer line / movement"
+    decimal quantity
+    decimal restoredQty "given back"
+    decimal unitCost
+  }
+  CogsEntry {
+    enum kind "SALE | RETURN"
+    uuid salesOrderItemId FK
+    decimal quantity
+    decimal revenue
+    decimal fifoCost
+    decimal wacCost
+  }
+```
+
+Key rules: `sum(CostLayer.remainingQty) = AVAILABLE + RESERVED` per product and warehouse (tested);
+`Product.avgCostPerUnit` is the WAC; unique numbers per organization: `SalesOrder.orderNumber`,
+`ProductReturn.returnNumber`, `PurchaseOrder.poNumber`, `GoodsReceiptNote.grnNumber`, `Product.sku`,
+`Warehouse.code`, `Supplier.name`.
+
 ## 2. Table groups
 
 | Group | Tables | Access |
 |---|---|---|
-| **Tenant-owned** (have `organizationId`, registered in `TENANT_MODELS`) | OrganizationSettings, User, Role, Subscription, AuditLog, ApprovalRequest (+ Member 2/3 tables) | Only through the tenant data layer, which adds the session's `organizationId` |
+| **Tenant-owned** (have `organizationId`, registered in `TENANT_MODELS`) | OrganizationSettings, User, Role, Subscription, AuditLog, ApprovalRequest, all inventory tables (Member 2) and all procurement/finance tables (Member 3), including their line tables | Only through the tenant data layer, which adds the session's `organizationId` |
 | **Global catalogues** (read-only for tenants) | Permission, Plan | Tenant layer allows reads, refuses writes |
 | **Platform-only** | Session, UserToken, LoginAttempt, RolePermission | Only platform services with the unscoped client; the tenant layer refuses them |
 | **Tenant root** | Organization | Tenant layer reads/updates only the own row; `status` and suspension fields cannot be changed there (only `/admin`) |

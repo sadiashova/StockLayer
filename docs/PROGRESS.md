@@ -263,13 +263,21 @@ Goal: finish authentication, join all three members' work into one running proje
 - [x] Step 1: fetched; newest Member 3 = `feat/procurement-prisma-tx` (contains `shuvro3/procurement-finance`).
 - [x] Step 2: auth review; added optional SMTP sending (`8b5572c`). Unit 200/200, API e2e 96/96 at that commit.
 - [x] Step 3: merged Member 2 and Member 3 with `--no-ff`; `app.module.ts` conflict resolved (all modules kept).
-- [ ] Step 4: fix integration problems.
+- [x] Step 4: fix integration problems (I-1 to I-15, `docs/INTEGRATION_CHANGES.md`).
   - [x] schema + additive migration `20261226090000_inventory_procurement` (commit `ce6b338`)
   - [x] API rework: locks, FIFO layers, COGS, backorder, transfers, returns, counts, GRN -> stock + WAC,
         suppliers/PO lifecycle, reorder, finance reports, dashboard widgets (commit `c604d73`)
   - [x] web pages: transfers, procurement (POs, suppliers, reorder), finance, live dashboard widgets,
         returns form from a sales order, backorder + allocate on sales
   - [x] demo inventory seed (FIFO 16,000 / WAC 110), also used by the browser tests
-- [ ] Step 5: tests for the full chain. Done so far: `test/integration.e2e-spec.ts` 18/18; all API e2e 97/97 before it.
-- [ ] Step 6: documents, `docs/INTEGRATION_CHANGES.md`.
-- [ ] Step 7: `docs/REMAINING_WORK.md` and team messages.
+- [x] Step 5: tests for the full chain (final run 2026-12-26, evidence in `07_Testing_QA/evidence/`):
+  typecheck and lint exit 0; unit 205/205 (18 files); API e2e 116/116 (10 files, integration suite 18/18);
+  coverage run 321 tests, 90.34% statements / 74.27% branches; browser 33/33 (desktop + phone, 3.5 min); `npm run build` exit 0;
+  24-step walkthrough through the web proxy on the test database: all OK.
+- [x] Step 6: `docs/INTEGRATION_CHANGES.md`, `DECISIONS.md` D66–D80, API reference, ERD, `07_Testing_QA`
+  (all BB-01..15, 25 defects), `06_Application` (SMTP guide, demo stock), `VIVA_NOTES.md`, `09_AI_Usage` (P6, O11–O16).
+- [x] Step 7: `docs/REMAINING_WORK.md` (acceptance checklist, folders 01–10, per-member gaps, Git steps, viva
+  points, three team messages). Owner-only features listed, not built.
+
+Next (for the user): check the work, `git push -u origin integration/full-project`, open a PR into `main`,
+make `main` the default branch on GitHub, then teammates branch from `integration/full-project`.

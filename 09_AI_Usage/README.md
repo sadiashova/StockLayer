@@ -1,4 +1,4 @@
-# 09_AI_Usage: Member 1 (platform, security, shared UI)
+# 09_AI_Usage: Member 1 (platform, security, shared UI, and the integration)
 
 This file records how AI was used for Member 1's part, honestly and completely, so markers can see what was
 generated and what a person checked. **The "Human verification" column is left empty on purpose: the student
@@ -23,6 +23,7 @@ The AI worked only inside the project folder, used only the `stocklayer` and `st
 | P3 | Use the name StockLayer; explain task 2 | chat |
 | P4 | Make e2e tests use `DATABASE_URL_TEST` so tests never touch the main database | chat |
 | P5 | "Build Phases 1 to 8 in one run": loop per phase (plan → build + tests → run checks → browser/endpoint check → PROGRESS → VIVA_NOTES → local commit), failure rules, safety limits, decisions on plans/trial/suspension, final report | chat (rules summarised in `docs/PROGRESS.md` and `docs/DECISIONS.md`) |
+| P6 | "StockLayer: finish authentication, join all three members' work, and list what is left": read the brief and task split, optional SMTP, new branch `integration/full-project`, `--no-ff` merges, fix integration problems, tests, documents, `docs/REMAINING_WORK.md`, team messages; safety limits (no push, no history rewrite, only `stocklayer_test` may be wiped, no test weakened) | chat (summarised in `docs/INTEGRATION_CHANGES.md` and `docs/PROGRESS.md`) |
 
 ## 3. Generated outputs and verification
 
@@ -38,6 +39,12 @@ The AI worked only inside the project folder, used only the `stocklayer` and `st
 | O8 | `e8776cd` Phase 7 | White-box tests, coverage config, `07_Testing_QA` report and bug board | Unit 171, API e2e 92; coverage 94.88% statements / 80.53% branches | |
 | O9 | Phase 8 | `03_UI_UX`, `04_Architecture`, `06_Application`, this file, Dockerfile, Compose, Caddy, `TRUST_PROXY` setting | Unit tests for `TRUST_PROXY`; production builds; compose config check (Docker images not built) | |
 | O10 | all phases | `docs/DECISIONS.md`, `docs/PROGRESS.md`, `docs/VIVA_NOTES.md`, `docs/FOR_TEAMMATES.md`, `docs/OPTIONAL_FEATURES_PLAN.md` | Cross-checked against code (several wrong statements were found and corrected while writing) | |
+| O11 | `8b5572c` SMTP | Optional SMTP mailer with console fallback; `.env.example` placeholders | Mailer unit 7, mail e2e 4 (no real email sent) | |
+| O12 | `6b53de4`, `69270af` merges | `--no-ff` merges of Member 2 and Member 3 branches into `integration/full-project` (their code unchanged in the merges) | `git log`; typecheck after merge showed the problems I-1 to I-15 | |
+| O13 | `ce6b338` database | Joined inventory + procurement schema, organization relations, migration `20261226090000_inventory_procurement`, tenant model list | `prisma generate`, migration applied to `stocklayer_test` and (by `db:deploy`) `stocklayer` | |
+| O14 | `c604d73` integration | Row locks, cost layers + FIFO consumptions, WAC on receipt, COGS entries, backorder, expiry rule, no self-approval, safe document numbers, procurement/finance services and controllers, live dashboard widgets, plan-limit counters | Unit 205, API e2e 116 (integration suite 18 incl. race tests), coverage 90.34% statements / 74.27% branches | |
+| O15 | `d0079c9` web + seed | Transfers, procurement (orders, suppliers, reorder) and finance pages, live widgets, `errorText`, demo inventory seed | Browser 33/33; `npm run build`; seed run on main DB (FIFO 16,000 / WAC 16,500); 24-step walkthrough through the web proxy on the test DB | |
+| O16 | `1e9bb8c` + docs | Allocate test; `docs/INTEGRATION_CHANGES.md`, D66–D80, API reference, ERD, `07_Testing_QA`, `06_Application` SMTP guide, `docs/REMAINING_WORK.md` | Checked against code and test files; test numbers copied from real runs | |
 
 ## 4. Problems the AI made and fixed (examples)
 
@@ -45,6 +52,12 @@ The AI worked only inside the project folder, used only the `stocklayer` and `st
 - Test titles were labelled with wrong brief IDs (BB-13/14/15); corrected after reading the brief again.
 - Documentation drafts contained wrong details (error messages, a status code, demo plan of an organization,
   the purpose of `SESSION_SECRET`); each was checked against the code and corrected before committing.
+
+- During the integration the AI first wrote the demo seed to use Nest's dependency injection under `tsx`, which
+  does not emit decorator metadata; the services came out empty. It was rebuilt to create the services by hand.
+- Validation messages for single fields were not shown in the web pages (only "Validation failed"); `errorText()` was added.
+- AI-written integration code first failed lint (a useless spread, a sort without a compare function, React
+  state set inside an effect); each was fixed in the code, not by turning the rule off.
 
 These show why every AI output must be reviewed by a person: please fill in the verification column.
 

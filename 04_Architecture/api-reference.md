@@ -1,4 +1,4 @@
-# API reference (platform endpoints, Member 1)
+# API reference (platform: Member 1 · inventory: Member 2 · procurement and finance: Member 3)
 
 - Base URL: `/api/v1` (through the web origin in the browser, e.g. `https://<domain>/api/v1`).
 - Interactive docs (Swagger/OpenAPI): `http://localhost:4000/api/docs` when the API runs.
@@ -63,6 +63,56 @@ Any route without one of these is denied (deny by default).
 | POST | `/admin/organizations/:id/suspend` | SA | Suspend with `{ reason }`; revokes its sessions; audited |
 | POST | `/admin/organizations/:id/reactivate` | SA | Reactivate; audited |
 | GET | `/admin/failed-logins` | SA | Failed logins across the platform |
+
+## Inventory, warehouses and sales (Member 2, integrated)
+
+All stock writes run in one transaction with row locks (document first, then products) and keep the cost layers in step (D67–D69).
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET | `/inventory/products?search&categoryId&status&page&pageSize` | `inventory.read` | Paged list (pageSize ≤ 200); empty list for no match (BB-11) |
+| GET / POST | `/inventory/products/categories` | `inventory.read` / `inventory.manage` | List / create categories |
+| GET | `/inventory/products/:id` | `inventory.read` | Product with balances and batches |
+| POST | `/inventory/products` | `inventory.manage` | Create; plan limit `products` (BB-09) |
+| PATCH | `/inventory/products/:id`, `/:id/status` | `inventory.manage` | Edit; status (re-activating a discontinued product needs a free place) |
+| DELETE | `/inventory/products/:id` | `inventory.manage` | Only without movements (409 `PRODUCT_IN_USE`) |
+| GET / POST | `/inventory/warehouses` | `inventory.read` / `warehouses.manage` | List / create (plan limit `warehouses`) |
+| PATCH | `/inventory/warehouses/:id`, `/:id/deactivate` | `warehouses.manage` | Edit; deactivate only when empty |
+| GET | `/inventory/stock/balances?productId&warehouseId` | `inventory.read` | Balances by quality |
+| GET | `/inventory/stock/movements`, `/products/:id/history` | `inventory.read` | Ledger |
+| GET | `/inventory/stock/low-stock` | `inventory.read` | Products at or below minimum (BB-07) |
+| POST | `/inventory/stock/adjust` | `stock.adjust` | `{ productId, warehouseId, quantityChange ≠ 0, unitCost?, note? }`; below zero → 409 (BB-12) |
+| GET / POST | `/inventory/transfers` | `inventory.read` / `inventory.manage` | List (status filter) / request |
+| PATCH | `/inventory/transfers/:id/approve`, `/reject` | `transfers.approve` | Not by the requester (403) |
+| PATCH | `/inventory/transfers/:id/dispatch` | `inventory.manage` | Stock + layers leave the source; twice → 409 |
+| PATCH | `/inventory/transfers/:id/receive` | `inventory.manage` | `{ items: [{ transferItemId, quantityReceived }] }`, partial allowed |
+| PATCH | `/inventory/transfers/:id/close-short` | `transfers.approve` | `{ note }` → `CLOSED_SHORT` with discrepancy per line |
+| GET / POST | `/inventory/sales` | `sales.read` / `sales.manage` | List / create and reserve; short → 409 unless `allowBackorder` (BB-06) |
+| PATCH | `/inventory/sales/:id/allocate` | `sales.manage` | Reserve stock for backordered lines |
+| PATCH | `/inventory/sales/:id/fulfill` | `sales.manage` | Dispatch (partial allowed); FIFO + WAC COGS; expired → 409 `EXPIRED_STOCK` (BB-08) |
+| PATCH | `/inventory/sales/:id/cancel` | `sales.manage` | Releases reservations |
+| GET / POST | `/inventory/returns` | `inventory.read` / `sales.manage` | `{ salesOrderId, items: [{ salesOrderItemId, quantityReturned }] }`; more than sold → 409 |
+| PATCH | `/inventory/returns/:id/inspect` | `inventory.manage` | Each line: `AVAILABLE` (restock at sold cost), `DAMAGED`, `QUARANTINED` |
+| GET / POST | `/inventory/reconciliation` | `inventory.read` / `stock.adjust` | Count with variance |
+| PATCH | `/inventory/reconciliation/:id/approve`, `/reject` | `stock.adjust` | Not by the creator (403); applies the variance |
+
+## Procurement and finance (Member 3, integrated)
+
+| Method | Path | Access | Purpose |
+|---|---|---|---|
+| GET / POST | `/procurement/suppliers` | `procurement.read` / `procurement.manage` | List / create (name unique per organization) |
+| PATCH | `/procurement/suppliers/:id` | `procurement.manage` | Edit or deactivate |
+| GET | `/procurement/purchase-orders?status` | `procurement.read` | List |
+| GET | `/procurement/purchase-orders/:id` | `procurement.read` | Lines and goods receipts |
+| POST | `/procurement/purchase-orders` | `procurement.manage` | Draft PO; `poNumber` optional (auto `PO-YYYY-00001`) |
+| PATCH | `/procurement/purchase-orders/:id/issue`, `/cancel` | `procurement.manage` | Issue a draft; cancel before any receipt |
+| POST | `/procurement/purchase-orders/:id/grn` | `procurement.manage` | Receive (partial/full, BB-05): stock, cost layer, batch/expiry, new WAC in one transaction; over-receipt → 400; used number or closed PO → 409 |
+| GET | `/procurement/reorder-suggestions` | `procurement.read` | Low-stock products with suggested quantity |
+| POST | `/procurement/costing/fifo`, `/wac`, `/reorder-suggestion` | `procurement.read` | Stateless calculators |
+| GET | `/finance/valuation` | `finance.read` | FIFO value next to WAC value per product and warehouse (BB-10) |
+| GET | `/finance/profit?from&to` | `finance.read` | Revenue, COGS (FIFO, WAC), gross profit and margin; returns subtracted |
+
+`GET /dashboard` also returns `widgets.inventory`, `widgets.procurement` and `widgets.finance` (each `null` without the read permission).
 
 ## Error format
 

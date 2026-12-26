@@ -6,20 +6,22 @@ Source code is in the repository root: `apps/api` (NestJS API), `apps/web` (Next
 
 **Deployment link**: not deployed yet. Follow [DEPLOYMENT.md](DEPLOYMENT.md), then put the URL here.
 
-## 1. What is built (Member 1 part)
+## 1. What is built (all three members, joined on `integration/full-project`)
 
 | Area | Status |
 |---|---|
 | Organization registration (3-step wizard), login/logout, sessions, CSRF, login limits | Built |
 | Tenant isolation layer, users, roles (8 templates) and permission matrix, organization settings | Built |
-| Audit log, plan limits (users counted; warehouses/products counters ready for Member 2) | Built |
+| Audit log, plan limits (users, warehouses and products counted) | Built |
 | Subscription: 14-day trial, reminder, read-only after trial, labelled demo payment, upgrade, scheduled downgrade | Built (payment is a demo) |
 | Super Admin console: organizations, suspend/reactivate, failed logins | Built |
-| Password reset, email verification, change password, account activity | Built (emails printed to the API console) |
+| Password reset, email verification, change password, account activity | Built (emails sent by SMTP when set, else printed to the API console) |
 | Approvals workflow (no self-approval), user activity and subscription usage reports | Built |
-| Dashboard with widget slots, shared UI kit, light/dark theme, phone layout | Built (inventory/finance widgets show labelled sample data) |
+| Dashboard with live inventory, procurement and finance widgets, shared UI kit, light/dark theme, phone layout | Built |
 | Branding, custom roles, widget customisation, CSV/PDF export | Only planned (`docs/OPTIONAL_FEATURES_PLAN.md`) |
-| Inventory, sales, procurement, finance | Members 2 and 3 (placeholder pages) |
+| Products, warehouses, stock ledger, adjustments, sales orders (reserve, backorder, fulfil), transfers, returns, stock counts (Member 2) | Built |
+| Suppliers, purchase orders, goods receipt (partial, batch/expiry), WAC and FIFO costing, valuation, profit, reorder suggestions (Member 3) | Built |
+| Supplier payments, supplier comparison, RFQ, bins, serial numbers, CSV import | Not built (owner-only, see `docs/REMAINING_WORK.md`) |
 
 ## 2. Requirements
 
@@ -68,6 +70,11 @@ Password for every demo account: **`Demo@StockLayer1`** (public demo password, `
 | Chattogram Wholesale (Growth trial, ends in 2 days at seed time) | `owner@ctgwholesale.test`, `admin@ctgwholesale.test`, `viewer@ctgwholesale.test` | Owner, Admin, Viewer |
 | Rajshahi Mini Mart (Starter, 3 of 3 users) | `owner@rajshahimart.test`, `admin@rajshahimart.test`, `sales@rajshahimart.test` | Owner, Admin, Sales Manager |
 
+Dhaka Traders also has demo stock (from `seedInventoryDemo`): warehouses **TEJ** (Tejgaon) and **MIR** (Mirpur);
+products RICE-25KG, OIL-5L, SUGAR-1KG, MILK-1L (batch + expiry); two suppliers; four purchase orders (the milk
+order is partly received); rice bought 100 @ 100 and 100 @ 120 then 150 sold @ 200 (FIFO COGS 16,000, WAC COGS
+16,500); one received and one pending transfer; one pending stock count. The seed skips this part if warehouse TEJ exists.
+
 Good demo paths: plan limit (BB-09) → log in as `admin@rajshahimart.test` and add a user; trial reminder →
 `owner@ctgwholesale.test`; tenant isolation and suspension → `superadmin@stocklayer.test`.
 
@@ -101,7 +108,27 @@ First browser-test run only: install Chromium inside the project with
 | `TRUST_PROXY` | API | Optional; default `loopback`; `loopback, uniquelocal` in Docker; never `true` |
 | `API_URL` | web | Where Next.js forwards `/api/*` (set at build time for production) |
 
-Real values live only in `.env` (gitignored). `.env.example` contains placeholders only.
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | API | Optional. Empty `SMTP_HOST` = emails are printed in the API console |
+
+Real values live only in `.env` (gitignored).
+
+### 6.1 Sending real emails (optional SMTP setup)
+
+Without SMTP the app still works: reset and verification links appear in the API console. To send real emails,
+for example with a Gmail account made for the project:
+
+1. Sign in to the Gmail account. Open **Google Account → Security**.
+2. Turn on **2-Step Verification** (Google requires it for app passwords).
+3. Open **App passwords** (search "App passwords" in the account settings). Create one named `StockLayer`.
+4. Google shows a 16-letter password once. Copy it (do not use your normal Gmail password).
+5. Open `.env` in the repository root and fill in:
+   `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURE=` (empty), `SMTP_USER=` the Gmail address,
+   `SMTP_PASSWORD=` the app password, `MAIL_FROM="StockLayer <the Gmail address>"`.
+6. Restart the API. Use "Forgot password" with a real address you own to check it.
+
+Never commit `.env`. Other providers (Outlook, Brevo, Mailtrap for testing) work the same way with their own host and port
+(`SMTP_SECURE=true` for port 465). If sending fails, the API logs the error and the request still answers the same way, so
+attackers cannot learn which emails exist. `.env.example` contains placeholders only.
 
 ## 7. More documentation
 

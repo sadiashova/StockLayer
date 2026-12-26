@@ -1,4 +1,4 @@
-# Black-box test cases (Member 1)
+# Black-box test cases (all members, after integration)
 
 Result source: real runs on 2026-12-25 (API e2e 92/92 passed, browser 28/28 passed; see `evidence/`).
 "API" = `apps/api/test/…e2e-spec.ts`, "Browser" = `apps/web/e2e/…spec.ts`.
@@ -31,7 +31,22 @@ Result source: real runs on 2026-12-25 (API e2e 92/92 passed, browser 28/28 pass
 | PL-09 | Last Owner protection | An organization always keeps at least one Owner, also with parallel requests | API `users.e2e-spec.ts` role tests | Pass |
 | PL-10 | Keyboard only | Sort a table, open and close a dialog without a mouse | Browser "keyboard: sort a table and open/close a dialog without a mouse" | Pass |
 
-## Not executed (other members)
+## Brief cases from Members 2 and 3 (run after the integration, 2026-12-26)
 
-BB-05, BB-06, BB-07, BB-08 (Member 2: receiving/stock), BB-10 (Member 3: FIFO/WAC), BB-11, BB-12 (Member 2:
-products/adjustments). These are **not executed** in this report; their owners add the results.
+These run on the joined code (`integration/full-project`). API tests are in `apps/api/test/integration.e2e-spec.ts`,
+browser tests in `apps/web/e2e/integration.spec.ts`. The owners should review them and add their own cases.
+
+| ID | Scenario | Steps (short) | Expected | Evidence | Result |
+|---|---|---|---|---|---|
+| BB-05 | Partial goods receipt | Issue a PO for 100; receive 60; try to receive 50 more; reuse a GRN number | Stock +60 only; PO `PARTIAL`; over-receipt 409; duplicate GRN 409 | API "BB-05: partial goods receipt adds only the received quantity…"; Browser "purchase -> stock: receive the rest of a partly received purchase order" | **Pass** |
+| BB-06 | Order above available stock | Order more than available, then again with "allow backorder" | Refused with a clear 409 message; with backorder, the available part is reserved and the rest shown as backorder; `allocate` reserves it later | API "BB-06: an order above available stock is refused, or reserved in part…"; Browser "BB-06: an order above stock is refused…" | **Pass** |
+| BB-07 | Low stock | Sell rice to 50 (minimum 60, maximum 300) | Listed in low stock; reorder suggestion 250; dashboard low-stock count ≥ 1; Sales Manager gets no finance widget | API "BB-07: stock at or below the minimum gives a low-stock signal and a reorder suggestion" | **Pass** |
+| BB-08 | Expired batch | Receive milk without batch/expiry; receive it with a batch; reserve 5; the batch expires; dispatch | Receipt without batch refused (400); dispatch refused, 409 `EXPIRED_STOCK`, reservation kept; a new order cannot reserve expired units (409) | API "BB-08: an expired batch cannot be dispatched" | **Pass** |
+| BB-10 | FIFO vs WAC | Buy 100 @ 100 and 100 @ 120; sell 150 | FIFO COGS ৳16,000; WAC COGS ৳16,500; valuation shows both side by side | API "sale of 150…" and "BB-10: valuation shows FIFO and WAC side by side…"; Browser "BB-10 + sale -> profit…"; unit `costing.service.spec.ts` | **Pass** |
+| BB-11 | Search for a product that does not exist | Search products for a random word | Empty list, no error | API "BB-11: searching for a product that does not exist returns an empty list" | **Pass** |
+| BB-12 | Invalid stock adjustment | Quantity 0; product id not a UUID; remove 1000 when far less is in stock | 400 with the field named; 400; 409 `INSUFFICIENT_STOCK`; a valid +2 still works | API "BB-12: invalid stock adjustments are refused with a clear reason" | **Pass** |
+
+Also covered by the integration suite: BB-04 for inventory and procurement routes, BB-13 for inventory data,
+race tests (10 parallel orders for the last unit → exactly 1 succeeds; the same goods receipt sent twice → booked
+once), no self-approval for transfers and counts, returns limited to what was dispatched, and the stock invariant
+(cost layers = AVAILABLE + RESERVED for every product and warehouse).

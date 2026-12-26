@@ -1,12 +1,13 @@
-# 07_Testing_QA: StockLayer platform (Member 1)
+# 07_Testing_QA: StockLayer
 
 Scope of this folder: the **SaaS platform, security and shared UI** part of StockLayer (Member 1).
-Inventory (Member 2) and procurement/finance (Member 3) tests are added by their owners.
+After the integration (2026-12-26) the brief cases of Members 2 and 3 also run, on the joined code (see
+`black-box-cases.md`). Members 2 and 3 should review them and add their own white-box cases.
 
 | File | Contents |
 |---|---|
 | [test-strategy.md](test-strategy.md) | Test strategy and test plan: levels, tools, environments, entry/exit criteria |
-| [black-box-cases.md](black-box-cases.md) | Black-box cases BB-01, 02, 03, 04, 09, 13, 14, 15 plus extra platform cases, with real results |
+| [black-box-cases.md](black-box-cases.md) | All brief black-box cases BB-01 to BB-15 plus extra platform cases, with real results |
 | [white-box-cases.md](white-box-cases.md) | White-box cases: tenant middleware, RBAC middleware, subscription service, audit service, transactions |
 | [execution-report.md](execution-report.md) | Execution summary, defects by severity, coverage, regression, risks, QA recommendation |
 | [bug-board.md](bug-board.md) | Defect list with all required fields (also ready to copy to GitHub Projects) |

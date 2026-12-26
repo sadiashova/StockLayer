@@ -356,3 +356,52 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 5. **কী এখনো বাকি বা ঝুঁকি?**
    আসল email আর payment নেই (demo), Docker image এখনো build করে দেখা হয়নি, শুধু Super Admin বানানোর আলাদা command নেই,
    আর inventory/procurement Member 2/3-এর কাজ।
+
+## Integration: তিনজনের কাজ এক branch-এ (`integration/full-project`)
+
+### কী করা হয়েছে
+- Optional SMTP: `.env`-এ `SMTP_HOST` দিলে আসল email যায়, খালি থাকলে আগের মতো API console-এ print হয়।
+- Member 2 (inventory, sales) আর Member 3 (procurement, finance)-এর branch `--no-ff` merge করা হয়েছে।
+- Merge-এর পর 15টা সমস্যা পাওয়া গেছে (I-1 থেকে I-15, `docs/INTEGRATION_CHANGES.md`), সব fix করা হয়েছে।
+- সব stock movement এখন একটাই ledger দিয়ে যায়: GRN, sale, transfer, return, count, adjustment।
+- নতুন web page: transfers, purchase orders, suppliers, reorder, finance। Dashboard widget এখন আসল data দেখায়।
+- Demo seed-এ Dhaka Traders-এর জন্য warehouse, product, PO, sale, transfer, count তৈরি হয়।
+
+### কীভাবে কাজ করে (একটা rice-এর গল্প, step by step)
+1. Procurement officer PO বানায় আর issue করে। GRN দিলে stock বাড়ে, আর প্রতিটা receipt-এর জন্য একটা **cost layer** হয়
+   (100 @ ৳100, তারপর 100 @ ৳120)। WAC নতুন করে হিসাব হয়: (100×100 + 100×120) / 200 = ৳110।
+2. Sales manager 150-এর order দেয়। Stock AVAILABLE থেকে RESERVED-এ যায়। কম থাকলে 409, অথবা "allow backorder" দিলে
+   যতটা আছে ততটা reserve, বাকিটা পরে `allocate`।
+3. Dispatch-এ FIFO: আগে পুরনো layer খরচ হয়। 100×100 + 50×120 = ৳16,000 (FIFO COGS)। WAC হলে 150×110 = ৳16,500।
+   দুটোই `CogsEntry`-তে লেখা থাকে, finance page পাশাপাশি দেখায় (BB-10)।
+4. Transfer: যে request করেছে সে approve করতে পারে না (403)। Dispatch-এ layer গুলো আসল cost আর তারিখসহ অন্য warehouse-এ যায়।
+5. Return: যা dispatch হয়েছে তার বেশি return করা যায় না। Restock হলে বিক্রির সময়ের cost-এই ফেরত আসে, আর revenue/COGS
+   negative row দিয়ে উল্টে যায়।
+6. সব সময় নিয়ম: সব cost layer-এর বাকি quantity = AVAILABLE + RESERVED। Test প্রতিটা product আর warehouse-এ এটা check করে।
+
+### Race condition কীভাবে আটকানো হয়
+- আগে document row (order/PO/transfer) lock (`FOR UPDATE`), তারপর product row গুলো id অনুযায়ী সাজিয়ে lock।
+  সবসময় একই ক্রমে lock নিলে deadlock হয় না।
+- Document number `pg_advisory_xact_lock` দিয়ে, তাই দুটো request একই নম্বর পায় না।
+- Test: শেষ 1টা unit-এর জন্য 10টা order একসাথে → ঠিক 1টা সফল। একই GRN দুবার একসাথে → একবারই হিসাব হয়।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/modules/inventory/stock/stock.service.ts`, `stock/locks.ts`, `stock/refs.ts`
+- `apps/api/src/modules/inventory/sales/sales.service.ts`, `transfers/`, `returns/`, `reconciliation/`
+- `apps/api/src/modules/procurement/procurement.service.ts`, `finance.service.ts`, `costing.service.ts`
+- `apps/api/src/platform/dashboard/dashboard-widgets.ts`, `apps/api/src/modules/inventory/demo/seed-inventory-demo.ts`
+- `apps/api/test/integration.e2e-spec.ts`, `apps/web/e2e/integration.spec.ts`
+
+### Viva questions
+1. **FIFO আর WAC-এর পার্থক্য উদাহরণ দিয়ে বলুন।**
+   উপরের rice-এর হিসাব: FIFO ৳16,000, WAC ৳16,500। FIFO আসল layer ধরে খরচ নেয়, WAC গড় দাম নেয়।
+2. **Expired batch কী হয়?**
+   Expired layer reserve বা dispatch করা যায় না, 409 `EXPIRED_STOCK` (BB-08)। Stock count-এর shortage-এ শুধু ধরা যায়।
+3. **কেউ নিজের transfer বা count approve করতে পারে?**
+   না, 403। এটা segregation of duties: যে চায় আর যে অনুমতি দেয় আলাদা মানুষ।
+4. **Merge-এর সময় সবচেয়ে বড় সমস্যা কী ছিল?**
+   Member 3-এর controller-এ permission ছিল না আর `organizationId` body থেকে নিত (I-11), আর child row-এ
+   `organizationId` ছিল না (I-3)। দুটোই tenant isolation ভাঙতে পারত। এখন session থেকে organization আসে আর সব row-এ থাকে।
+5. **কী এখনো বাকি?**
+   `docs/REMAINING_WORK.md` দেখুন: supplier payment, supplier comparison, RFQ, bin, serial number, CSV import
+   (owner-রা পরে করবে), আর return/transfer এখনো WAC বদলায় না।
