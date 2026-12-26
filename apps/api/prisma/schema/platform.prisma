@@ -67,6 +67,33 @@ model Organization {
   auditLogs        AuditLog[]
   approvalRequests ApprovalRequest[]
 
+  // Member 2: inventory
+  categories           Category[]
+  products             Product[]
+  productBatches       ProductBatch[]
+  warehouses           Warehouse[]
+  warehouseBins        WarehouseBin[]
+  stockBalances        StockBalance[]
+  stockMovements       StockMovement[]
+  stockTransfers       StockTransfer[]
+  transferItems        TransferItem[]
+  salesOrders          SalesOrder[]
+  salesOrderItems      SalesOrderItem[]
+  productReturns       ProductReturn[]
+  returnItems          ReturnItem[]
+  reconciliations      StockReconciliation[]
+  reconciliationLines  ReconciliationLine[]
+
+  // Member 3: procurement and finance
+  suppliers            Supplier[]
+  purchaseOrders       PurchaseOrder[]
+  purchaseOrderItems   PurchaseOrderItem[]
+  goodsReceipts        GoodsReceiptNote[]
+  costLayers           CostLayer[]
+  costConsumptions     CostLayerConsumption[]
+  cogsEntries          CogsEntry[]
+  reorderRules         ReorderRule[]
+
   @@index([status])
 }
 

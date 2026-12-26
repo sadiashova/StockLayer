@@ -102,7 +102,7 @@ describe('scopeArgs', () => {
   });
 
   it('refuses a model that is not registered', () => {
-    expect(() => scopeArgs('Product', 'findMany', {}, A)).toThrow(/not registered/);
+    expect(() => scopeArgs('UnregisteredModel', 'findMany', {}, A)).toThrow(/not registered/);
   });
 
   it('refuses unknown operations', () => {

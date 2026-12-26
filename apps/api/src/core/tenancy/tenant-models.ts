@@ -32,7 +32,15 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'ReturnItem',
   'StockReconciliation',
   'ReconciliationLine',
-  // Member 3: add procurement/finance models here
+  // Member 3: procurement and finance
+  'Supplier',
+  'PurchaseOrder',
+  'PurchaseOrderItem',
+  'GoodsReceiptNote',
+  'CostLayer',
+  'CostLayerConsumption',
+  'CogsEntry',
+  'ReorderRule',
   // Test-only stand-in model used by the plan-limit tests (exists only in the test database):
 ]);
 

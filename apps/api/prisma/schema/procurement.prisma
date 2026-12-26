@@ -1,7 +1,10 @@
 // Member 3: suppliers, purchase orders, GRN, cost layers (FIFO/WAC), finance, intelligence.
 // Rule: every tenant-owned model needs `organizationId String` + a relation to Organization,
 // and an index that starts with organizationId. Use Decimal for money. See docs/FOR_TEAMMATES.md.
-
+//
+// Integration (2026-12-26): ids are UUIDs like the rest of the API, the relations to
+// Organization / Product / Warehouse are active, and two finance tables were added:
+// CostLayerConsumption (which layer paid for which issue) and CogsEntry (revenue and COGS per dispatch).
 
 enum PoStatus {
   DRAFT
@@ -11,47 +14,73 @@ enum PoStatus {
   CANCELLED
 }
 
+/// Where a cost layer came from.
+enum CostLayerSource {
+  GRN          // goods received from a supplier
+  TRANSFER_IN  // moved from another warehouse (keeps the original cost and date)
+  RETURN       // customer return put back on the shelf (cost it was sold for)
+  ADJUSTMENT   // manual stock increase or count surplus (current average cost)
+}
+
+/// Why stock left a cost layer.
+enum CostConsumptionReason {
+  SALE
+  TRANSFER_OUT
+  ADJUSTMENT
+}
+
+enum CogsEntryKind {
+  SALE
+  RETURN
+}
+
 model Supplier {
-  id             String          @id @default(cuid())
+  id             String          @id @default(uuid())
   organizationId String
   name           String
   contactName    String?
   email          String?
   phone          String?
   address        String?
+  isActive       Boolean         @default(true)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
-  // TODO: Uncomment once Member 1 adds model Organization in platform.prisma
-  // organization   Organization    @relation(fields: [organizationId], references: [id])
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   purchaseOrders PurchaseOrder[]
 
+  @@unique([organizationId, name])
   @@index([organizationId])
 }
 
 model PurchaseOrder {
-  id             String              @id @default(cuid())
+  id             String              @id @default(uuid())
   organizationId String
   poNumber       String
   supplierId     String
   warehouseId    String
   status         PoStatus            @default(DRAFT)
+  expectedAt     DateTime?
+  note           String?
+  createdById    String?
+  issuedAt       DateTime?
+  cancelledAt    DateTime?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
-  // TODO: Uncomment once Member 1 & 2 add Organization and Warehouse models
-  // organization   Organization        @relation(fields: [organizationId], references: [id])
-  // warehouse      Warehouse           @relation(fields: [warehouseId], references: [id])
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse      Warehouse           @relation(fields: [warehouseId], references: [id])
   supplier       Supplier            @relation(fields: [supplierId], references: [id])
   items          PurchaseOrderItem[]
   grns           GoodsReceiptNote[]
 
   @@unique([organizationId, poNumber])
   @@index([organizationId, warehouseId])
+  @@index([organizationId, status])
 }
 
 model PurchaseOrderItem {
-  id              String        @id @default(cuid())
+  id              String        @id @default(uuid())
   organizationId  String
   purchaseOrderId String
   productId       String
@@ -59,25 +88,26 @@ model PurchaseOrderItem {
   receivedQty     Decimal       @default(0) @db.Decimal(14, 4)
   unitCost        Decimal       @db.Decimal(14, 4)
 
-  // TODO: Uncomment once Member 1 & 2 add Organization and Product models
-  // organization    Organization  @relation(fields: [organizationId], references: [id])
-  // product         Product       @relation(fields: [productId], references: [id])
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product         Product       @relation(fields: [productId], references: [id])
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
 
+  @@unique([purchaseOrderId, productId])
   @@index([organizationId, productId])
 }
 
 model GoodsReceiptNote {
-  id              String        @id @default(cuid())
+  id              String        @id @default(uuid())
   organizationId  String
   grnNumber       String
   purchaseOrderId String
   warehouseId     String
   receivedAt      DateTime      @default(now())
+  createdById     String?
+  note            String?
 
-  // TODO: Uncomment once Member 1 & 2 add Organization and Warehouse models
-  // organization    Organization  @relation(fields: [organizationId], references: [id])
-  // warehouse       Warehouse     @relation(fields: [warehouseId], references: [id])
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse       Warehouse     @relation(fields: [warehouseId], references: [id])
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
   costLayers      CostLayer[]
 
@@ -85,39 +115,100 @@ model GoodsReceiptNote {
   @@index([organizationId, warehouseId])
 }
 
+/// FIFO cost layer. For every product and warehouse:
+/// sum(remainingQty) == AVAILABLE + RESERVED stock (tested).
 model CostLayer {
-  id             String            @id @default(cuid())
+  id             String            @id @default(uuid())
   organizationId String
   productId      String
   warehouseId    String
   grnId          String?
+  source         CostLayerSource   @default(GRN)
+  /// Transfer item, return item or movement id that created the layer (null for GRN).
+  sourceRefId    String?
+  batchId        String?
+  /// Expired layers are skipped when stock is dispatched (BB-08).
+  expiresAt      DateTime?
   receivedQty    Decimal           @db.Decimal(14, 4)
   remainingQty   Decimal           @db.Decimal(14, 4)
   unitCost       Decimal           @db.Decimal(14, 4)
+  /// Original receipt date; transfers and returns keep it so FIFO order stays right.
   receivedAt     DateTime          @default(now())
+  createdAt      DateTime          @default(now())
 
-  // TODO: Uncomment once Member 1 & 2 add Organization, Product, and Warehouse models
-  // organization   Organization      @relation(fields: [organizationId], references: [id])
-  // product        Product           @relation(fields: [productId], references: [id])
-  // warehouse      Warehouse         @relation(fields: [warehouseId], references: [id])
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product           @relation(fields: [productId], references: [id])
+  warehouse      Warehouse         @relation(fields: [warehouseId], references: [id])
   grn            GoodsReceiptNote? @relation(fields: [grnId], references: [id])
+  batch          ProductBatch?     @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  consumptions   CostLayerConsumption[]
 
   @@index([organizationId, productId, warehouseId, receivedAt])
 }
 
+/// One slice of a cost layer used by a sale, a transfer or a stock decrease.
+/// `restoredQty` counts units that came back (transfer received, customer return restocked).
+model CostLayerConsumption {
+  id             String                @id @default(uuid())
+  organizationId String
+  costLayerId    String
+  productId      String
+  warehouseId    String
+  reason         CostConsumptionReason
+  /// SalesOrderItem id (SALE), TransferItem id (TRANSFER_OUT) or StockMovement id (ADJUSTMENT).
+  referenceId    String
+  quantity       Decimal               @db.Decimal(14, 4)
+  restoredQty    Decimal               @default(0) @db.Decimal(14, 4)
+  unitCost       Decimal               @db.Decimal(14, 4)
+  createdAt      DateTime              @default(now())
+
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  costLayer      CostLayer             @relation(fields: [costLayerId], references: [id])
+  product        Product               @relation(fields: [productId], references: [id])
+  warehouse      Warehouse             @relation(fields: [warehouseId], references: [id])
+
+  @@index([organizationId, reason, referenceId])
+  @@index([costLayerId])
+}
+
+/// Revenue and cost of goods sold per dispatch (SALE) or customer return (RETURN, negative values).
+/// fifoCost comes from the consumed layers; wacCost = quantity x average cost at that moment.
+model CogsEntry {
+  id               String         @id @default(uuid())
+  organizationId   String
+  kind             CogsEntryKind
+  salesOrderId     String
+  salesOrderItemId String
+  productId        String
+  warehouseId      String
+  quantity         Decimal        @db.Decimal(14, 4)
+  revenue          Decimal        @db.Decimal(16, 4)
+  fifoCost         Decimal        @db.Decimal(16, 4)
+  wacCost          Decimal        @db.Decimal(16, 4)
+  createdAt        DateTime       @default(now())
+
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salesOrder       SalesOrder     @relation(fields: [salesOrderId], references: [id])
+  salesOrderItem   SalesOrderItem @relation(fields: [salesOrderItemId], references: [id])
+  product          Product        @relation(fields: [productId], references: [id])
+  warehouse        Warehouse      @relation(fields: [warehouseId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, productId])
+}
+
 model ReorderRule {
-  id             String   @id @default(cuid())
+  id             String       @id @default(uuid())
   organizationId String
   productId      String
   warehouseId    String
-  minStock       Decimal  @db.Decimal(14, 4)
-  maxStock       Decimal  @db.Decimal(14, 4)
-  updatedAt      DateTime @updatedAt
+  minStock       Decimal      @db.Decimal(14, 4)
+  maxStock       Decimal      @db.Decimal(14, 4)
+  updatedAt      DateTime     @updatedAt
 
-  // TODO: Uncomment once Member 1 & 2 add Organization, Product, and Warehouse models
-  // organization   Organization @relation(fields: [organizationId], references: [id])
-  // product        Product      @relation(fields: [productId], references: [id])
-  // warehouse      Warehouse    @relation(fields: [warehouseId], references: [id])
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product      @relation(fields: [productId], references: [id])
+  warehouse      Warehouse    @relation(fields: [warehouseId], references: [id])
 
   @@unique([organizationId, productId, warehouseId])
   @@index([organizationId, warehouseId])
