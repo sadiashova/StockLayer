@@ -255,3 +255,15 @@ sample widgets for Members 2 and 3, a small accessible chart, placeholder module
 2. Run the 10-step browser checklist from the final report.
 3. Push the branch `member-1-platform` and open a pull request to `main` (not done by Claude).
 4. Deploy with `06_Application/DEPLOYMENT.md`, then add the URL to `06_Application/README.md`.
+
+## Integration (branch `integration/full-project`, started 2026-12-26)
+
+Goal: finish authentication, join all three members' work into one running project, list remaining work.
+
+- [x] Step 1: fetched; newest Member 3 = `feat/procurement-prisma-tx` (contains `shuvro3/procurement-finance`).
+- [x] Step 2: auth review; added optional SMTP sending (`8b5572c`). Unit 200/200, API e2e 96/96 at that commit.
+- [x] Step 3: merged Member 2 and Member 3 with `--no-ff`; `app.module.ts` conflict resolved (all modules kept).
+- [ ] Step 4: fix integration problems (schema, migration, tenancy, locks, FIFO/WAC wiring, pages, demo seed).
+- [ ] Step 5: tests for the full chain.
+- [ ] Step 6: documents, `docs/INTEGRATION_CHANGES.md`.
+- [ ] Step 7: `docs/REMAINING_WORK.md` and team messages.
