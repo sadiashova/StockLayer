@@ -68,6 +68,18 @@ export interface CommitGrnReceiptParams {
   receipt: GrnReceiptInput;
 }
 
+export interface CreatePurchaseOrderParams {
+  organizationId: string;
+  supplierId: string;
+  warehouseId: string;
+  poNumber: string;
+  items: {
+    productId: string;
+    orderedQty: number;
+    unitCost: number;
+  }[];
+}
+
 export interface CommitGrnReceiptResult {
   grnId: string;
   grnNumber: string;
@@ -172,6 +184,30 @@ export class ProcurementService {
   }
 
   /**
+   * Creates a PurchaseOrder with its line items in one transaction.
+   * Every row carries organizationId explicitly.
+   */
+  async createPurchaseOrder(params: CreatePurchaseOrderParams) {
+    return this.db.purchaseOrder.create({
+      data: {
+        organizationId: params.organizationId,
+        poNumber: params.poNumber,
+        supplierId: params.supplierId,
+        warehouseId: params.warehouseId,
+        items: {
+          create: params.items.map((item) => ({
+            organizationId: params.organizationId,
+            productId: item.productId,
+            orderedQty: item.orderedQty,
+            unitCost: item.unitCost,
+          })),
+        },
+      },
+      include: { items: true },
+    });
+  }
+
+  /**
    * Persists a GRN receipt inside a single Prisma $transaction:
    *
    *  1. Fetches the PO + its items — always scoped by organizationId.
@@ -208,7 +244,9 @@ export class ProcurementService {
       );
     }
 
-    // 2. Plan — pure logic, no DB side-effects.
+    // 2. Validate with a sentinel grnId — pure logic, no DB side-effects.
+    // Throws BadRequestException for over-receiving, unknown products, etc.
+    // before we open a transaction and create any DB rows.
     const poLines: PoLineInput[] = po.items.map((item) => ({
       productId: item.productId,
       orderedQty: Number(item.orderedQty),
@@ -216,9 +254,9 @@ export class ProcurementService {
       unitCost: Number(item.unitCost),
     }));
 
-    // $transaction gives us the grnId before we write CostLayers so we use a
-    // placeholder id; the actual id comes back from Prisma after the create.
-    // We therefore run planGrnReceipt inside the callback once we have grnId.
+    planGrnReceipt({ organizationId, grnId: '__validate__', poLines, receipt });
+
+    // 3. All writes inside a single transaction.
     return this.db.$transaction(async (tx: TxClient) => {
       // 3a. Create GRN — organizationId is explicit in data.
       const grn = await tx.goodsReceiptNote.create({
@@ -231,7 +269,8 @@ export class ProcurementService {
         },
       });
 
-      // 2 (deferred). Now we have the real grnId.
+      // Build final plan with the real grnId so CostLayer rows and
+      // stockLedgerPayloads carry the persisted GRN id, not the sentinel.
       const plan = planGrnReceipt({
         organizationId,
         grnId: grn.id,
