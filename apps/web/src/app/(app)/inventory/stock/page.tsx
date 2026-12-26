@@ -39,8 +39,10 @@ type LowStockRow = {
   sku: string;
   name: string;
   unitLabel: string;
-  minStockLevel: string;
+  minStockLevel: number;
   totalAvailable: number;
+  warehouseId: string | null;
+  warehouseName: string;
 };
 
 type WarehouseOption = { id: string; name: string; code: string };
@@ -129,6 +131,7 @@ export default function StockPage() {
         </div>
       ),
     },
+    { key: "warehouse", header: "Warehouse", render: (p) => p.warehouseName },
     {
       key: "minStockLevel",
       header: "Min Level",
@@ -217,7 +220,7 @@ export default function StockPage() {
             caption="Low stock products"
             columns={lowStockColumns}
             rows={lowStock.data}
-            rowKey={(p) => p.id}
+            rowKey={(p) => `${p.id}:${p.warehouseId}`}
             loading={lowStock.loading}
             error={lowStock.error}
             onRetry={lowStock.reload}

@@ -8,9 +8,12 @@ import { useSession } from "@/lib/session";
 
 const tabs: { href: string; label: string; permission: PermissionKey }[] = [
   { href: "/procurement/purchase-orders", label: "Purchase orders", permission: "procurement.read" },
+  { href: "/procurement/returns", label: "Returns to supplier", permission: "procurement.read" },
   { href: "/procurement/suppliers", label: "Suppliers", permission: "procurement.read" },
-  { href: "/procurement/reorder", label: "Reorder suggestions", permission: "procurement.read" },
+  { href: "/procurement/reorder", label: "Reorder", permission: "procurement.read" },
+  { href: "/procurement/payments", label: "Supplier payments", permission: "finance.read" },
   { href: "/procurement/finance", label: "Valuation & profit", permission: "finance.read" },
+  { href: "/procurement/reports", label: "Reports", permission: "procurement.read" },
 ];
 
 export default function ProcurementLayout({ children }: { children: ReactNode }) {

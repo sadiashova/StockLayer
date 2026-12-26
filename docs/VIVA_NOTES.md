@@ -466,3 +466,37 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 5. **Reserve আর dispatch-এর পার্থক্য কী?** Reserve করলে AVAILABLE থেকে RESERVED-এ যায়, cost layer বদলায় না। Dispatch করলে stock বের হয় আর পুরোনো layer থেকে cost কাটে (FIFO)।
 6. **Transaction rollback কীভাবে test করেছেন?** দুই line-এর order, দ্বিতীয় line-এ stock কম। পুরো order বাতিল হয়, প্রথম line-এর reservation-ও থাকে না। Unit test-এ আর আসল PostgreSQL-এ দুইভাবেই দেখা হয়েছে।
 7. **In-transit মাল কার stock?** কোনো warehouse-এর on hand-এ ধরা হয় না, আলাদা দেখানো হয়।
+
+## Remaining work, Part C (Member 3): payment, purchase return, reorder, stock analysis, report
+
+### কী বানানো হলো
+- **Warehouse-এর নিজের limit:** একই product-এর জন্য এক warehouse-এ minimum 5, অন্যটায় 60 রাখা যায়।
+- **Supplier payment:** কোন supplier কত টাকা পাবে, কত দেওয়া হয়েছে, সব history।
+- **Purchase return:** খারাপ মাল supplier-কে ফেরত। Stock, cost layer আর পাওনা টাকা একসাথে কমে।
+- **Stock analysis:** fast/slow, dead stock, aging, overstock, stockout risk।
+- **Report:** purchase, supplier, low stock, analysis, aging, dead stock, financial, profitability। সবগুলোর CSV আছে।
+- **GRN planner-এর unit test:** partial, complete, over-receipt, zero, অচেনা product।
+
+### কীভাবে কাজ করে
+1. Suggested order = maximum − (available + আসার পথে + open PO)। Available-এ reserved আগেই বাদ, তাই আবার বাদ দিই না।
+2. Warehouse-এর নিজের rule থাকলে সেটা একা হিসাব হয়। বাকি warehouse-গুলো একসাথে product-এর limit-এর সাথে মেলে।
+3. পাওনা = মাল পেয়েছি − ফেরত দিয়েছি − টাকা দিয়েছি। এই সংখ্যা save করি না, প্রতিবার হিসাব করি।
+4. Payment-এর সময় supplier row lock হয়, তারপর পাওনা হিসাব হয়, তারপর save। বেশি দিলে 409।
+5. Return-এ যে GRN-এ মাল এসেছিল, ঠিক সেই cost layer থেকে কমে। WAC উল্টো দিকে হিসাব হয়।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/modules/procurement/`: `reorder.ts`, `reorder-rules.service.ts`, `payables.service.ts`, `analysis.ts`, `procurement-reports.service.ts`, `costing.service.ts`
+- `apps/web/src/app/(app)/procurement/`: `payments`, `returns`, `reorder`, `reports`
+- Test: `grn-planner.spec.ts`, `analysis.spec.ts`, `apps/api/test/procurement-extra.e2e-spec.ts`, `apps/web/e2e/procurement-extra.spec.ts`
+
+### Viva questions
+1. **দুজন একসাথে payment দিলে বেশি টাকা চলে যাবে?** না। Supplier row lock থাকে। দ্বিতীয় payment অপেক্ষা করে, তারপর নতুন পাওনা দেখে। বেশি হলে 409।
+2. **ভুল payment কীভাবে ঠিক করেন?** Edit বা delete করি না। কারণ লিখে void করি, তাই history থাকে।
+3. **টাকা কি সত্যি পাঠানো হয়?** না, শুধু record রাখা হয়।
+4. **সব টাকা দেওয়ার পর মাল ফেরত দিলে?** পাওনা negative হয়, মানে supplier-এর কাছে আমাদের credit আছে।
+5. **Purchase return-এ WAC বদলায়, customer return-এ বদলায় না কেন?** Purchase return মানে কেনাটাই বাতিল। Customer return-এ মাল আগের cost নিয়েই ফেরে, নতুন কেনা হয় না।
+6. **Dead stock আর slow-এর পার্থক্য?** Dead = পুরো 90 দিন stock-এ ছিল, একটাও বিক্রি হয়নি। Slow = বিক্রি হয়েছে, কিন্তু 20%-এর কম।
+7. **50%, 20%, 90 দিন কোথা থেকে?** এগুলো আমাদের assumption, D92-তে লেখা। কোনো standard বলে দাবি করি না।
+8. **Holding cost কীভাবে?** FIFO stock value-র 20% প্রতি বছর, এটাও assumption।
+9. **PO-র বেশি মাল এলে?** GRN planner error দেয়, পুরো receipt বাতিল হয়।
+10. **Reserved stock দুইবার বাদ যায় না কীভাবে নিশ্চিত?** AVAILABLE আর RESERVED আলাদা balance। Formula শুধু AVAILABLE নেয়।

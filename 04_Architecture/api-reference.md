@@ -58,6 +58,7 @@ Any route without one of these is denied (deny by default).
 | POST | `/approvals/:id/cancel` | `approvals.request` | Requester cancels a pending request |
 | GET | `/reports/user-activity?from&to` | `reports.read` | Logins, failures and actions per user |
 | GET | `/reports/subscription-usage` | `reports.read` | Usage vs. limits and plan history |
+| GET | `/audit-logs/export`, `/reports/user-activity/export`, `/reports/subscription-usage/export` | same as the page | CSV of the same report (D84) |
 | GET | `/admin/overview` | SA | Platform tiles |
 | GET | `/admin/organizations` | SA | All organizations with plan, status, users |
 | POST | `/admin/organizations/:id/suspend` | SA | Suspend with `{ reason }`; revokes its sessions; audited |
@@ -73,15 +74,19 @@ All stock writes run in one transaction with row locks (document first, then pro
 | GET | `/inventory/products?search&categoryId&status&page&pageSize` | `inventory.read` | Paged list (pageSize ≤ 200); empty list for no match (BB-11) |
 | GET / POST | `/inventory/products/categories` | `inventory.read` / `inventory.manage` | List / create categories |
 | GET | `/inventory/products/:id` | `inventory.read` | Product with balances and batches |
-| POST | `/inventory/products` | `inventory.manage` | Create; plan limit `products` (BB-09) |
+| POST | `/inventory/products` | `inventory.manage` | Create; plan limit `products` (BB-09); an empty SKU is made automatically (D86) |
+| PUT | `/inventory/products/:id/units` | `inventory.manage` | Bigger units, e.g. `{ units: [{ name: "carton", factor: 24 }] }` (D87) |
 | PATCH | `/inventory/products/:id`, `/:id/status` | `inventory.manage` | Edit; status (re-activating a discontinued product needs a free place) |
 | DELETE | `/inventory/products/:id` | `inventory.manage` | Only without movements (409 `PRODUCT_IN_USE`) |
+| GET | `/inventory/warehouses/:id` | `inventory.read` | One warehouse |
 | GET / POST | `/inventory/warehouses` | `inventory.read` / `warehouses.manage` | List / create (plan limit `warehouses`) |
 | PATCH | `/inventory/warehouses/:id`, `/:id/deactivate` | `warehouses.manage` | Edit; deactivate only when empty |
 | GET | `/inventory/stock/balances?productId&warehouseId` | `inventory.read` | Balances by quality |
+| GET | `/inventory/stock/balances/export` | `inventory.read` | CSV of the balances |
+| GET | `/inventory/stock/in-transit` | `inventory.read` | Dispatched and not received yet (D88) |
 | GET | `/inventory/stock/movements`, `/products/:id/history` | `inventory.read` | Ledger |
-| GET | `/inventory/stock/low-stock` | `inventory.read` | Products at or below minimum (BB-07) |
-| POST | `/inventory/stock/adjust` | `stock.adjust` | `{ productId, warehouseId, quantityChange ≠ 0, unitCost?, note? }`; below zero → 409 (BB-12) |
+| GET | `/inventory/stock/low-stock` | `inventory.read` | Products at or below the minimum, per warehouse limit (BB-07, D91) |
+| POST | `/inventory/stock/adjust` | `stock.adjust` | `{ productId, warehouseId, quantityChange ≠ 0, unitCost?, note? }`; below zero → 409 (BB-12); a large change becomes an approval request (D83) |
 | GET / POST | `/inventory/transfers` | `inventory.read` / `inventory.manage` | List (status filter) / request |
 | PATCH | `/inventory/transfers/:id/approve`, `/reject` | `transfers.approve` | Not by the requester (403) |
 | PATCH | `/inventory/transfers/:id/dispatch` | `inventory.manage` | Stock + layers leave the source; twice → 409 |
@@ -94,6 +99,8 @@ All stock writes run in one transaction with row locks (document first, then pro
 | GET / POST | `/inventory/returns` | `inventory.read` / `sales.manage` | `{ salesOrderId, items: [{ salesOrderItemId, quantityReturned }] }`; more than sold → 409 |
 | PATCH | `/inventory/returns/:id/inspect` | `inventory.manage` | Each line: `AVAILABLE` (restock at sold cost), `DAMAGED`, `QUARANTINED` |
 | GET / POST | `/inventory/reconciliation` | `inventory.read` / `stock.adjust` | Count with variance |
+| GET | `/inventory/reports/summary`, `/expiry` (+ `/export`) | `inventory.read` | Inventory summary; expired and near-expiry batches (D89) |
+| GET | `/inventory/reports/sales` (+ `/export`) | `sales.read` | Sales by product, customer, warehouse or day |
 | PATCH | `/inventory/reconciliation/:id/approve`, `/reject` | `stock.adjust` | Not by the creator (403); applies the variance |
 
 ## Procurement and finance (Member 3, integrated)
@@ -107,8 +114,19 @@ All stock writes run in one transaction with row locks (document first, then pro
 | POST | `/procurement/purchase-orders` | `procurement.manage` | Draft PO; `poNumber` optional (auto `PO-YYYY-00001`) |
 | PATCH | `/procurement/purchase-orders/:id/issue`, `/cancel` | `procurement.manage` | Issue a draft; cancel before any receipt |
 | POST | `/procurement/purchase-orders/:id/grn` | `procurement.manage` | Receive (partial/full, BB-05): stock, cost layer, batch/expiry, new WAC in one transaction; over-receipt → 400; used number or closed PO → 409 |
-| GET | `/procurement/reorder-suggestions` | `procurement.read` | Low-stock products with suggested quantity |
+| GET | `/procurement/reorder-suggestions` | `procurement.read` | Low-stock products with suggested quantity, per warehouse limit (D91) |
+| GET / PUT | `/procurement/reorder-rules` | `procurement.read` / `inventory.manage` | Limits per product and warehouse; PUT adds or changes one |
+| DELETE | `/procurement/reorder-rules/:id` | `inventory.manage` | Back to the product's own limits |
+| GET | `/procurement/purchase-returns/receipts?supplierId` | `procurement.read` | Goods receipts with what can still be sent back |
+| GET / POST | `/procurement/purchase-returns` | `procurement.read` / `procurement.manage` | Send goods back: stock, cost layer, average cost and debt in one transaction (D94) |
+| GET | `/procurement/reports/purchases`, `/suppliers`, `/low-stock`, `/analysis`, `/aging`, `/dead-stock` (+ `/export`) | `procurement.read` | Reports; paid and owed columns only with `finance.read` |
+| GET | `/procurement/reports/financial`, `/profitability` (+ `/export`) | `finance.read` | Financial summary with holding cost (D92); profit per product and warehouse |
 | POST | `/procurement/costing/fifo`, `/wac`, `/reorder-suggestion` | `procurement.read` | Stateless calculators |
+| GET | `/finance/payables` | `finance.read` | Received, sent back, paid and owed per supplier (D93) |
+| GET | `/finance/payables/statement?supplierId` (+ `/export`) | `finance.read` | Account statement of one supplier |
+| GET / POST | `/finance/payments` | `finance.read` / `finance.manage` | Payment history / record a payment; above the debt → 409 `PAYMENT_TOO_HIGH` |
+| PATCH | `/finance/payments/:id/void` | `finance.manage` | Void a wrong payment with a reason |
+| GET | `/finance/valuation/export`, `/finance/profit/export` | `finance.read` | CSV |
 | GET | `/finance/valuation` | `finance.read` | FIFO value next to WAC value per product and warehouse (BB-10) |
 | GET | `/finance/profit?from&to` | `finance.read` | Revenue, COGS (FIFO, WAC), gross profit and margin; returns subtracted |
 
@@ -126,6 +144,6 @@ All stock writes run in one transaction with row locks (document first, then pro
 | 401 | `AUTH_REQUIRED`, `INVALID_CREDENTIALS` |
 | 403 | `FORBIDDEN`, `CSRF_INVALID`, `PLAN_LIMIT_REACHED`, `SUBSCRIPTION_READ_ONLY`, `ORG_SUSPENDED`, `ACCOUNT_DEACTIVATED`, `LAST_OWNER` |
 | 404 | `NOT_FOUND` (also for other tenants' records and malformed ids) |
-| 409 | `ORG_EMAIL_TAKEN`, `ALREADY_EXISTS`, `SAME_PLAN`, `ALREADY_ACTIVE` |
-| 429 | `TOO_MANY_ATTEMPTS` |
+| 409 | `ORG_EMAIL_TAKEN`, `ALREADY_EXISTS`, `SAME_PLAN`, `ALREADY_ACTIVE`, `INSUFFICIENT_STOCK`, `EXPIRED_STOCK`, `PRODUCT_IN_USE`, `PAYMENT_TOO_HIGH` |
+| 429 | `TOO_MANY_ATTEMPTS` (login), `TOO_MANY_REQUESTS` (public endpoints, D82; with a `Retry-After` header) |
 | 500 | `INTERNAL_ERROR` (general message only; details in the server log with the request id) |

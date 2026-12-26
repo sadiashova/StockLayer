@@ -41,7 +41,7 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
         <>
           <ul className="divide-y divide-border text-sm">
             {inventory.lowStock.map((p) => (
-              <li key={p.productId} className="flex items-center justify-between gap-3 py-2">
+              <li key={`${p.productId}:${p.name}`} className="flex items-center justify-between gap-3 py-2">
                 <span className="min-w-0">
                   <span className="block truncate font-medium">{p.name}</span>
                   <span className="text-xs text-muted">{p.sku}</span>

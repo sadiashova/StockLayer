@@ -305,3 +305,14 @@ Instructions: `docs/Remaining_Work_Prompt.md`. Fetched first: no teammate had ne
 - Unit tests for reservation, fulfilment, expiry, rollback (in-memory database) and warehouses; rollback also on PostgreSQL.
 - Real results: typecheck 0, lint 0; unit **271/271** (27 files); API e2e **154/154** (12 files);
   browser: 35 old tests passed in the full run, the 4 new ones passed in a separate run after a wrong selector in the new test was fixed.
+
+### Part C: Member 3. Done 2026-12-27
+- Limits per warehouse with a screen (D91), stock analysis (D92), supplier payments (D93), purchase returns (D94,
+  migration `20261227120000_supplier_payments_returns`), eight reports with CSV, unit tests for the GRN planner.
+- Demo data has a carton unit, a warehouse limit, old unsold stock and a supplier payment; also added to a database that
+  was seeded before.
+- Written plans only: supplier comparison, requisition and RFQ, bins, serial numbers, barcode/QR, images, variants,
+  CSV import, picking/packing, demand forecast (`docs/OPTIONAL_FEATURES_PLAN.md`).
+- Real results: typecheck 0, lint 0; unit **288/288** (29 files); API e2e **173/173** (13 files); browser **43/43**.
+  Before that, the first full runs had 1 failed API test (the demo now has 5 products, the test expected 4) and wrong
+  expectations in the new browser tests (another test file adds 150 sugar). The application code was correct.

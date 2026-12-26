@@ -2,7 +2,7 @@
 
 Database: PostgreSQL. Schema files: `apps/api/prisma/schema/platform.prisma` (Member 1),
 `inventory.prisma` (Member 2), `procurement.prisma` (Member 3). Migrations: `apps/api/prisma/migrations`
-(first: `20261224190133_platform_init`; inventory + procurement: `20261226090000_inventory_procurement`, additive). All ids are UUIDs.
+(first: `20261224190133_platform_init`; inventory + procurement: `20261226090000_inventory_procurement`; units: `20261227090000_product_units`; payments and purchase returns: `20261227120000_supplier_payments_returns`; all additive). All ids are UUIDs.
 
 ## 1. ERD
 
@@ -142,6 +142,9 @@ Every table below also has `organizationId` → `Organization` (omitted from the
 erDiagram
   Category ||--o{ Product : groups
   Product ||--o{ ProductBatch : "has batches"
+  Product ||--o{ ProductUnit : "bigger units"
+  Product ||--o{ ReorderRule : "limits per"
+  Warehouse ||--o{ ReorderRule : "limits in"
   Warehouse ||--o{ StockBalance : holds
   Product ||--o{ StockBalance : "per quality"
   Product ||--o{ StockMovement : ledger
@@ -157,6 +160,11 @@ erDiagram
   PurchaseOrder ||--o{ GoodsReceiptNote : "received by"
   GoodsReceiptNote ||--o{ CostLayer : creates
   ProductBatch ||--o{ CostLayer : "batch / expiry"
+  Supplier ||--o{ SupplierPayment : "is paid by"
+  Supplier ||--o{ PurchaseReturn : "takes back"
+  GoodsReceiptNote ||--o{ PurchaseReturn : "returned from"
+  PurchaseReturn ||--o{ PurchaseReturnItem : lines
+  CostLayer ||--o{ PurchaseReturnItem : "exact layer"
   CostLayer ||--o{ CostLayerConsumption : "used by"
   SalesOrderItem ||--o{ CogsEntry : "revenue and cost"
   CostLayer {
@@ -172,11 +180,47 @@ erDiagram
   }
   CostLayerConsumption {
     uuid costLayerId FK
-    enum reason "SALE | TRANSFER_OUT | ADJUSTMENT"
+    enum reason "SALE | TRANSFER_OUT | ADJUSTMENT | PURCHASE_RETURN"
     string referenceId "order line / transfer line / movement"
     decimal quantity
     decimal restoredQty "given back"
     decimal unitCost
+  }
+  ProductUnit {
+    uuid productId FK
+    string name "UK with productId"
+    decimal factor "base units in one, above 1"
+  }
+  ReorderRule {
+    uuid productId FK "UK with warehouseId"
+    uuid warehouseId FK
+    decimal minStock
+    decimal maxStock
+  }
+  SupplierPayment {
+    uuid id PK
+    string paymentNumber "UK per organization"
+    uuid supplierId FK
+    decimal amount "2 decimals"
+    enum method
+    datetime paidAt
+    datetime voidedAt "null = counts"
+    string voidReason
+  }
+  PurchaseReturn {
+    uuid id PK
+    string returnNumber "UK per organization"
+    uuid supplierId FK
+    uuid goodsReceiptNoteId FK
+    uuid warehouseId FK
+    string reason
+  }
+  PurchaseReturnItem {
+    uuid purchaseReturnId FK
+    uuid productId FK
+    uuid costLayerId FK
+    decimal quantity
+    decimal unitCost "cost of the layer"
   }
   CogsEntry {
     enum kind "SALE | RETURN"
@@ -190,8 +234,9 @@ erDiagram
 
 Key rules: `sum(CostLayer.remainingQty) = AVAILABLE + RESERVED` per product and warehouse (tested);
 `Product.avgCostPerUnit` is the WAC; unique numbers per organization: `SalesOrder.orderNumber`,
-`ProductReturn.returnNumber`, `PurchaseOrder.poNumber`, `GoodsReceiptNote.grnNumber`, `Product.sku`,
+`ProductReturn.returnNumber`, `PurchaseOrder.poNumber`, `GoodsReceiptNote.grnNumber`, `SupplierPayment.paymentNumber`, `PurchaseReturn.returnNumber`, `Product.sku`,
 `Warehouse.code`, `Supplier.name`.
+Calculated, never stored: goods in transit (D88), the amount owed to a supplier (D93), stock analysis (D92).
 
 ## 2. Table groups
 

@@ -94,6 +94,9 @@ model Organization {
   costConsumptions     CostLayerConsumption[]
   cogsEntries          CogsEntry[]
   reorderRules         ReorderRule[]
+  supplierPayments     SupplierPayment[]
+  purchaseReturns      PurchaseReturn[]
+  purchaseReturnItems  PurchaseReturnItem[]
 
   @@index([status])
 }

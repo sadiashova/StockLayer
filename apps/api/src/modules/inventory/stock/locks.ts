@@ -8,7 +8,8 @@ import { currentOrganizationId, type TenantTx } from '../../../core/tenancy/tena
  * Every write that changes stock runs in ONE transaction and locks rows in
  * the same order, so two requests can never deadlock or both use the same unit:
  *
- *   1. the document row (sales order, transfer, return, count, purchase order),
+ *   1. the document row (sales order, transfer, return, count, purchase order,
+ *      or the supplier for payments and purchase returns),
  *   2. the Product rows, sorted by id.
  *
  * Raw SQL is used only here, only for `FOR UPDATE`, and always with the
@@ -21,6 +22,7 @@ const LOCKABLE_TABLES = {
   ProductReturn: '"ProductReturn"',
   StockReconciliation: '"StockReconciliation"',
   PurchaseOrder: '"PurchaseOrder"',
+  Supplier: '"Supplier"',
 } as const;
 
 export type LockableTable = keyof typeof LOCKABLE_TABLES;

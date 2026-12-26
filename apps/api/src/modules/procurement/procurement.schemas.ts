@@ -66,6 +66,46 @@ export const profitQuerySchema = z
   .object({ from: reportDate(false), to: reportDate(true) })
   .refine((q) => !q.from || !q.to || q.from <= q.to, { message: '"from" must be before "to".', path: ['from'] });
 
+export const reorderRuleSchema = z
+  .object({ productId: z.uuid(), warehouseId: z.uuid(), minStock: z.number().min(0).max(10_000_000), maxStock: z.number().min(0).max(10_000_000) })
+  .refine((r) => r.maxStock >= r.minStock, { path: ['maxStock'], message: 'The maximum must be at least the minimum.' });
+
+const dhakaToday = () => new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10);
+
+export const createPaymentSchema = z.object({
+  supplierId: z.uuid(),
+  amount: z
+    .number()
+    .positive()
+    .max(1_000_000_000)
+    .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, 'Use at most 2 decimals.'),
+  method: z.enum(['CASH', 'BANK_TRANSFER', 'CHEQUE', 'MOBILE_BANKING']),
+  reference: z.string().trim().max(100).optional(),
+  /** Day of the payment in Asia/Dhaka; empty = now. */
+  paidAt: z.iso.date().refine((d) => d <= dhakaToday(), 'The payment date cannot be in the future.').optional(),
+  note: z.string().trim().max(500).optional(),
+});
+export const voidPaymentSchema = z.object({ reason: z.string().trim().min(3, 'Write why the payment is wrong.').max(300) });
+export const paymentListQuerySchema = z.object({ supplierId: z.uuid().optional() });
+export const statementQuerySchema = z.object({ supplierId: z.uuid() });
+
+export const createPurchaseReturnSchema = z.object({
+  goodsReceiptNoteId: z.uuid(),
+  reason: z.string().trim().min(3, 'Write why the goods go back.').max(300),
+  items: z.array(z.object({ costLayerId: z.uuid(), quantity, unit: unitName })).min(1).max(100),
+});
+
+// ── Reports ───────────────────────────────────────────────────────────────────
+
+const groupedReport = <T extends [string, ...string[]]>(groups: T) =>
+  z
+    .object({ from: z.iso.date().optional(), to: z.iso.date().optional(), warehouseId: z.uuid().optional(), groupBy: z.enum(groups).default(groups[0] as never) })
+    .refine((q) => !q.from || !q.to || q.from <= q.to, { path: ['to'], message: '"To" must be on or after "From".' });
+export const purchaseReportSchema = groupedReport(['supplier', 'product', 'month']);
+export const profitabilityReportSchema = groupedReport(['product', 'category', 'customer', 'warehouse']);
+export const analysisReportSchema = z.object({ warehouseId: z.uuid().optional(), days: z.coerce.number().int().min(7).max(365).default(90) });
+export const agingReportSchema = z.object({ warehouseId: z.uuid().optional(), measure: z.enum(['quantity', 'value']).default('quantity') });
+
 // Stateless calculators kept from Member 3's first version.
 export const calculateFifoSchema = z.object({
   issueQty: quantity,
@@ -92,4 +132,12 @@ export type UpdateSupplierInput = z.infer<typeof updateSupplierSchema>;
 export type CreatePurchaseOrderInput = z.infer<typeof createPurchaseOrderSchema>;
 export type ReceiveGrnInput = z.infer<typeof receiveGrnSchema>;
 export type PurchaseOrderListQuery = z.infer<typeof purchaseOrderListQuerySchema>;
+export type ReorderRuleInput = z.infer<typeof reorderRuleSchema>;
+export type CreatePaymentInput = z.infer<typeof createPaymentSchema>;
+export type PaymentListQuery = z.infer<typeof paymentListQuerySchema>;
+export type CreatePurchaseReturnInput = z.infer<typeof createPurchaseReturnSchema>;
+export type PurchaseReportQuery = z.infer<typeof purchaseReportSchema>;
+export type ProfitabilityReportQuery = z.infer<typeof profitabilityReportSchema>;
+export type AnalysisReportQuery = z.infer<typeof analysisReportSchema>;
+export type AgingReportQuery = z.infer<typeof agingReportSchema>;
 export type ProfitQuery = z.infer<typeof profitQuerySchema>;

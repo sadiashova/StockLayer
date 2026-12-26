@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { Errors } from '../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId } from '../../core/tenancy/tenant-prisma.service.js';
@@ -6,6 +6,7 @@ import { toBaseQuantities } from '../inventory/products/units.js';
 import { lockDocument, lockProducts, nextDocumentNumber, round4 } from '../inventory/stock/locks.js';
 import { assertNoDuplicates, requireProducts, requireWarehouse } from '../inventory/stock/refs.js';
 import { StockService } from '../inventory/stock/stock.service.js';
+import { isLow, loadReorderLevels } from './reorder.js';
 import { calculateSuggestedReorder, calculateWacAfterReceipt } from './costing.service.js';
 import type {
   CreatePurchaseOrderInput,
@@ -107,17 +108,15 @@ export function planGrnReceipt(params: PlanGrnReceiptParams): GrnProcessResult {
   for (const item of params.receipt.lines) {
     const poLine = lineMap.get(item.productId);
     if (!poLine) {
-      throw new BadRequestException(`Product ${item.productId} PO-তে নেই`);
+      throw Errors.validation({ lines: 'A product is not on this purchase order.' });
     }
 
-    const remainingAllowed = poLine.orderedQty - poLine.receivedQty;
+    const remainingAllowed = round4(poLine.orderedQty - poLine.receivedQty);
     if (item.receiveNowQty <= 0) {
-      throw new BadRequestException('Receive quantity 0-এর বড় হতে হবে');
+      throw Errors.validation({ lines: 'The received quantity must be more than 0.' });
     }
     if (item.receiveNowQty > remainingAllowed) {
-      throw new BadRequestException(
-        `Over-receiving blocked for ${item.productId}: max allowed ${remainingAllowed}`,
-      );
+      throw Errors.validation({ lines: `More than ordered: only ${remainingAllowed} can still be received.` });
     }
 
     const effectiveUnitCost = item.unitCost ?? poLine.unitCost;
@@ -440,45 +439,23 @@ export class ProcurementService {
   // ── Smart replenishment ─────────────────────────────────────────────────────
 
   /**
-   * Products at or below their minimum level, with a suggested order quantity:
-   * maxStockLevel - (available + still expected from open purchase orders).
-   * "available" here already excludes reserved units (Member 2's AVAILABLE bucket),
-   * so reservedStock is NOT subtracted a second time.
+   * Products at or below their minimum, per warehouse rule or per product (see reorder.ts).
+   * Suggested order = maximum - (available + in transit + already ordered). "available" is
+   * AVAILABLE stock, so reserved units are NOT subtracted a second time.
    */
   async reorderSuggestions() {
-    const products = await this.tenant.db.product.findMany({
-      where: { status: 'ACTIVE', minStockLevel: { gt: 0 } },
-      include: { stockBalances: { where: { quality: { in: ['AVAILABLE', 'RESERVED'] } } } },
-      orderBy: { name: 'asc' },
-    });
-    const openLines = await this.tenant.db.purchaseOrderItem.findMany({
-      where: { purchaseOrder: { status: { in: ['DRAFT', 'ISSUED', 'PARTIAL'] } } },
-      select: { productId: true, orderedQty: true, receivedQty: true },
-    });
-    const pending = new Map<string, number>();
-    for (const l of openLines) pending.set(l.productId, (pending.get(l.productId) ?? 0) + Number(l.orderedQty) - Number(l.receivedQty));
-
-    const items = [];
-    for (const p of products) {
-      const available = p.stockBalances.filter((b) => b.quality === 'AVAILABLE').reduce((s, b) => s + Number(b.quantity), 0);
-      const reserved = p.stockBalances.filter((b) => b.quality === 'RESERVED').reduce((s, b) => s + Number(b.quantity), 0);
-      if (available > Number(p.minStockLevel)) continue;
-      const pendingPoQty = round4(pending.get(p.id) ?? 0);
-      const maxStock = Math.max(Number(p.maxStockLevel), Number(p.minStockLevel));
-      items.push({
-        productId: p.id,
-        sku: p.sku,
-        name: p.name,
-        unitLabel: p.unitLabel,
-        available: round4(available),
-        reserved: round4(reserved),
-        minStockLevel: Number(p.minStockLevel),
-        maxStockLevel: Number(p.maxStockLevel),
-        pendingPoQty,
-        avgCostPerUnit: Number(p.avgCostPerUnit),
-        suggestedQty: calculateSuggestedReorder({ maxStock, availableStock: available, pendingPoQty }),
-      });
-    }
-    return { items };
+    const levels = (await loadReorderLevels(this.tenant.db)).filter(isLow);
+    return {
+      items: levels.map(({ minStock, maxStock, ...l }) => ({
+        ...l,
+        minStockLevel: minStock,
+        maxStockLevel: maxStock,
+        suggestedQty: calculateSuggestedReorder({
+          maxStock: Math.max(maxStock, minStock),
+          availableStock: l.available,
+          pendingPoQty: round4(l.pendingPoQty + l.inTransit),
+        }),
+      })),
+    };
   }
 }

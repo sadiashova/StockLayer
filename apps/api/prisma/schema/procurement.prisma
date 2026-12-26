@@ -27,6 +27,14 @@ enum CostConsumptionReason {
   SALE
   TRANSFER_OUT
   ADJUSTMENT
+  PURCHASE_RETURN
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  MOBILE_BANKING
 }
 
 enum CogsEntryKind {
@@ -48,6 +56,8 @@ model Supplier {
 
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   purchaseOrders PurchaseOrder[]
+  payments       SupplierPayment[]
+  returns        PurchaseReturn[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -110,6 +120,7 @@ model GoodsReceiptNote {
   warehouse       Warehouse     @relation(fields: [warehouseId], references: [id])
   purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
   costLayers      CostLayer[]
+  returns         PurchaseReturn[]
 
   @@unique([organizationId, grnNumber])
   @@index([organizationId, warehouseId])
@@ -142,6 +153,7 @@ model CostLayer {
   grn            GoodsReceiptNote? @relation(fields: [grnId], references: [id])
   batch          ProductBatch?     @relation(fields: [batchId], references: [id], onDelete: SetNull)
   consumptions   CostLayerConsumption[]
+  purchaseReturnItems PurchaseReturnItem[]
 
   @@index([organizationId, productId, warehouseId, receivedAt])
 }
@@ -155,7 +167,8 @@ model CostLayerConsumption {
   productId      String
   warehouseId    String
   reason         CostConsumptionReason
-  /// SalesOrderItem id (SALE), TransferItem id (TRANSFER_OUT) or StockMovement id (ADJUSTMENT).
+  /// SalesOrderItem id (SALE), TransferItem id (TRANSFER_OUT), StockMovement id (ADJUSTMENT)
+  /// or PurchaseReturn id (PURCHASE_RETURN).
   referenceId    String
   quantity       Decimal               @db.Decimal(14, 4)
   restoredQty    Decimal               @default(0) @db.Decimal(14, 4)
@@ -212,4 +225,73 @@ model ReorderRule {
 
   @@unique([organizationId, productId, warehouseId])
   @@index([organizationId, warehouseId])
+}
+
+/// Money paid to a supplier. What is owed is never stored; it is calculated:
+/// goods received - goods sent back - payments that are not voided.
+/// A wrong payment is voided with a reason, never edited or deleted.
+model SupplierPayment {
+  id             String        @id @default(uuid())
+  organizationId String
+  paymentNumber  String
+  supplierId     String
+  amount         Decimal       @db.Decimal(16, 2)
+  method         PaymentMethod
+  /// Cheque number, bank reference or transaction id.
+  reference      String?
+  paidAt         DateTime
+  note           String?
+  createdById    String?
+  createdAt      DateTime      @default(now())
+  voidedAt       DateTime?
+  voidedById     String?
+  voidReason     String?
+
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier       Supplier      @relation(fields: [supplierId], references: [id])
+
+  @@unique([organizationId, paymentNumber])
+  @@index([organizationId, supplierId, paidAt])
+}
+
+/// Goods sent back to the supplier. Always points at the goods receipt they came with,
+/// so the units leave at the cost they were bought for.
+model PurchaseReturn {
+  id                 String               @id @default(uuid())
+  organizationId     String
+  returnNumber       String
+  supplierId         String
+  goodsReceiptNoteId String
+  warehouseId        String
+  reason             String
+  createdById        String?
+  createdAt          DateTime             @default(now())
+
+  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier           Supplier             @relation(fields: [supplierId], references: [id])
+  goodsReceiptNote   GoodsReceiptNote     @relation(fields: [goodsReceiptNoteId], references: [id])
+  warehouse          Warehouse            @relation(fields: [warehouseId], references: [id])
+  items              PurchaseReturnItem[]
+
+  @@unique([organizationId, returnNumber])
+  @@index([organizationId, supplierId])
+  @@index([goodsReceiptNoteId])
+}
+
+model PurchaseReturnItem {
+  id               String         @id @default(uuid())
+  organizationId   String
+  purchaseReturnId String
+  productId        String
+  costLayerId      String
+  quantity         Decimal        @db.Decimal(14, 4)
+  unitCost         Decimal        @db.Decimal(14, 4)
+
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseReturn   PurchaseReturn @relation(fields: [purchaseReturnId], references: [id], onDelete: Cascade)
+  product          Product        @relation(fields: [productId], references: [id])
+  costLayer        CostLayer      @relation(fields: [costLayerId], references: [id])
+
+  @@index([organizationId, purchaseReturnId])
+  @@index([costLayerId])
 }

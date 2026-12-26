@@ -93,6 +93,17 @@ export function calculateWacAfterReceipt(
   };
 }
 
+/**
+ * Average cost after goods go back to the supplier: the reverse of a receipt.
+ * The old average stays when nothing is left, or when the rest would have a negative value.
+ */
+export function calculateWacAfterPurchaseReturn(currentQty: number, currentAvgCost: number, returnQty: number, returnUnitCost: number): number {
+  const left = currentQty - returnQty;
+  const value = currentQty * currentAvgCost - returnQty * returnUnitCost;
+  if (left <= 0.00005 || value < 0) return currentAvgCost;
+  return Number((value / left).toFixed(4));
+}
+
 // Suggested Reorder Quantity: available + pending PO বিবেচনায়
 export function calculateSuggestedReorder(
   params: ReorderCalculationParams,

@@ -85,9 +85,12 @@ describe('Phase 1: migration + demo seed (test database)', () => {
       layers: await prisma.costLayer.count(),
       movements: await prisma.stockMovement.count(),
       orders: await prisma.salesOrder.count(),
+      units: await prisma.productUnit.count(),
+      rules: await prisma.reorderRule.count(),
+      payments: await prisma.supplierPayment.count(),
     });
     const before = await counts();
-    expect(before.products).toBe(4);
+    expect(before).toMatchObject({ products: 5, units: 1, rules: 1, payments: 1 });
     expect(await prisma.purchaseOrder.count({ where: { organizationId: dhaka.id, status: 'PARTIAL' } })).toBe(1);
     expect(await prisma.stockTransfer.count({ where: { status: 'PENDING_APPROVAL' } })).toBe(1);
     expect(await prisma.stockReconciliation.count({ where: { status: 'PENDING_APPROVAL' } })).toBe(1);

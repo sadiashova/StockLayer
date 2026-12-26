@@ -6,6 +6,7 @@ import { Errors } from '../../../core/errors/app-error.js';
 import type { ReportInput } from '../../../core/reports/report.service.js';
 import { TenantPrismaService, currentOrganizationId, type TenantTx } from '../../../core/tenancy/tenant-prisma.service.js';
 import { calculateFifoIssue } from '../../procurement/costing.service.js';
+import { isLow, loadReorderLevels } from '../../procurement/reorder.js';
 import { isExpired } from './expiry.js';
 import { lockProducts, round4 } from './locks.js';
 import type { MovementListQuery } from './stock.controller.js';
@@ -165,16 +166,12 @@ export class StockService {
     return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
   }
 
+  /** One row per limit: a warehouse with its own rule, or the product's own limits (see reorder.ts). */
   async lowStockProducts() {
-    const products = await this.tenant.db.product.findMany({
-      where: { status: 'ACTIVE', minStockLevel: { gt: 0 } },
-      include: { stockBalances: { where: { quality: 'AVAILABLE' } } },
-      orderBy: { name: 'asc' },
-    });
-
-    return products
-      .map((p) => ({ ...p, totalAvailable: p.stockBalances.reduce((sum, b) => sum + Number(b.quantity), 0) }))
-      .filter((p) => p.totalAvailable <= Number(p.minStockLevel));
+    return (await loadReorderLevels(this.tenant.db)).filter(isLow).map((l) => ({
+      id: l.productId, sku: l.sku, name: l.name, unitLabel: l.unitLabel, minStockLevel: l.minStock,
+      totalAvailable: l.available, warehouseId: l.warehouseId, warehouseName: l.warehouseName,
+    }));
   }
 
   // ---------------------------------------------------------------------------
@@ -401,6 +398,42 @@ export class StockService {
     });
 
     return { movementId: movement.id, fifoCost, slices };
+  }
+
+  /**
+   * Stock out of ONE given cost layer (goods sent back to the supplier), not FIFO.
+   * Reserved units are never touched, and fresh units promised to an order stay in place.
+   */
+  async removeFromLayer(
+    tx: TenantTx,
+    organizationId: string,
+    costLayerId: string,
+    quantity: number,
+    opts: { type: 'PURCHASE_RETURN'; reason: CostConsumptionReason; referenceType: string; referenceId: string; note?: string; actorUserId?: string },
+  ): Promise<{ unitCost: number }> {
+    if (!(quantity > 0)) throw Errors.validation({ quantity: 'Quantity must be more than 0.' });
+    const layer = await tx.costLayer.findUniqueOrThrow({ where: { id: costLayerId } });
+    const { productId, warehouseId } = layer;
+    const balance = await this.getOrCreateBalance(tx, organizationId, productId, warehouseId, 'AVAILABLE');
+    const free = isExpired(layer.expiresAt) ? Number(balance.quantity) : await this.reservable(tx, organizationId, productId, warehouseId);
+    const possible = Math.min(Number(layer.remainingQty), free);
+    if (quantity > possible + 0.00005) {
+      throw Errors.conflict('INSUFFICIENT_STOCK', `Only ${round4(possible)} units of this receipt can still be sent back; the rest was sold, moved or is reserved.`);
+    }
+    const unitCost = Number(layer.unitCost);
+    const newQty = round4(Number(balance.quantity) - quantity);
+    await tx.costLayer.update({ where: { id: layer.id }, data: { remainingQty: { decrement: quantity } } });
+    await tx.stockBalance.update({ where: { id: balance.id }, data: { quantity: newQty } });
+    await tx.stockMovement.create({
+      data: {
+        organizationId, productId, warehouseId, batchId: layer.batchId, type: opts.type, quality: 'AVAILABLE', quantityChange: -quantity,
+        balanceAfter: newQty, unitCost, referenceType: opts.referenceType, referenceId: opts.referenceId, note: opts.note, actorUserId: opts.actorUserId,
+      },
+    });
+    await tx.costLayerConsumption.create({
+      data: { organizationId, costLayerId, productId, warehouseId, reason: opts.reason, referenceId: opts.referenceId, quantity, unitCost },
+    });
+    return { unitCost };
   }
 
   /**

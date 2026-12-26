@@ -5,6 +5,8 @@ import { PlanLimitService } from '../../../core/limits/plan-limit.service.js';
 import type { PrismaService } from '../../../core/prisma/prisma.service.js';
 import { TenantPrismaService } from '../../../core/tenancy/tenant-prisma.service.js';
 import { ProcurementService } from '../../procurement/procurement.service.js';
+import { PayablesService } from '../../procurement/payables.service.js';
+import { ReorderRulesService } from '../../procurement/reorder-rules.service.js';
 import { ProductsService } from '../products/products.service.js';
 import { ReconciliationService } from '../reconciliation/reconciliation.service.js';
 import { SalesService } from '../sales/sales.service.js';
@@ -29,15 +31,13 @@ export interface InventoryDemoSummary {
  *  - a partial purchase receipt, a low-stock product with a reorder suggestion
  *  - a received transfer, a transfer waiting for approval, a count waiting for approval
  *  - an open order with reserved stock and a batch with an expiry date
- * Safe to run many times: it does nothing when the Tejgaon warehouse exists.
+ *  - a carton unit, a warehouse limit, old unsold stock and a supplier payment
+ * Safe to run many times: existing records are never added twice.
  * Needs the platform demo seed (seedDemo) first.
  */
 export async function seedInventoryDemo(prisma: PrismaClient): Promise<InventoryDemoSummary> {
   const org = await prisma.organization.findUnique({ where: { email: INVENTORY_DEMO_ORG_EMAIL } });
   if (!org) throw new Error('Run the platform demo seed first (Dhaka Traders is missing).');
-
-  const existing = await prisma.warehouse.findFirst({ where: { organizationId: org.id, code: 'TEJ' } });
-  if (existing) return { created: false, ...(await riceNumbers(prisma, org.id)) };
 
   const users = await prisma.user.findMany({ where: { organizationId: org.id }, include: { role: true } });
   const byEmail = (local: string) => {
@@ -68,7 +68,46 @@ export async function seedInventoryDemo(prisma: PrismaClient): Promise<Inventory
   };
   const uid = (local: string) => byEmail(local).id;
 
-  const { warehouses, products, procurement, sales, transfers, counts } = buildServices(prisma);
+  const { warehouses, products, procurement, sales, transfers, counts, payables, rules } = buildServices(prisma);
+
+  /**
+   * Later additions (units, a warehouse limit, old stock, a supplier payment). They are also added
+   * to a database that already has the first demo data; each step looks first and never repeats.
+   */
+  async function addExtras() {
+    const where = { organizationId: org!.id };
+    const [tej, mir, oil, mills] = await Promise.all([
+      prisma.warehouse.findFirst({ where: { ...where, code: 'TEJ' } }),
+      prisma.warehouse.findFirst({ where: { ...where, code: 'MIR' } }),
+      prisma.product.findFirst({ where: { ...where, sku: 'OIL-5L' } }),
+      prisma.supplier.findFirst({ where: { ...where, name: 'Bengal Rice Mills' } }),
+    ]);
+    if (oil && !(await prisma.productUnit.findFirst({ where: { productId: oil.id } }))) {
+      await products.setUnits(oil.id, { units: [{ name: 'carton', factor: 4 }] });
+    }
+    if (oil && mir && !(await prisma.reorderRule.findFirst({ where }))) {
+      await rules.save({ productId: oil.id, warehouseId: mir.id, minStock: 5, maxStock: 40 });
+    }
+    // Arrived 120 days ago and never sold: visible in the dead stock and aging reports.
+    if (tej && mills && !(await prisma.product.findFirst({ where: { ...where, sku: 'VERM-200G' } }))) {
+      const grocery = await prisma.category.findFirst({ where: { ...where, name: 'Grocery' } });
+      const old = await products.create({ sku: 'VERM-200G', name: 'Vermicelli 200 g', unitLabel: 'pack', categoryId: grocery?.id });
+      const po = await procurement.createPurchaseOrder({ supplierId: mills.id, warehouseId: tej.id, items: [{ productId: old.id, orderedQty: 24, unitCost: 45 }] }, uid('procurement'));
+      await procurement.issuePurchaseOrder(po.id);
+      const receivedAt = new Date(Date.now() - 120 * 24 * 3600 * 1000);
+      await procurement.commitGrnReceipt(po.id, { receivedAt, lines: [{ productId: old.id, receiveNowQty: 24 }] }, uid('procurement'));
+    }
+    if (mills && !(await prisma.supplierPayment.findFirst({ where }))) {
+      const owed = (await payables.balances(undefined, mills.id)).get(mills.id)?.owed ?? 0;
+      if (owed >= 20_000) await payables.createPayment({ supplierId: mills.id, amount: 20_000, method: 'BANK_TRANSFER', reference: 'DEMO-TRX-001' }, uid('finance'));
+    }
+  }
+
+  const existing = await prisma.warehouse.findFirst({ where: { organizationId: org.id, code: 'TEJ' } });
+  if (existing) {
+    await as('owner', addExtras);
+    return { created: false, ...(await riceNumbers(prisma, org.id)) };
+  }
 
   // 1. Warehouses, categories, products (inventory manager).
   const { tej, mir, rice, oil, sugar, milk } = await as('inventory', async () => {
@@ -134,6 +173,7 @@ export async function seedInventoryDemo(prisma: PrismaClient): Promise<Inventory
     await counts.create({ warehouseId: tej.id, note: 'Monthly count', lines: [{ productId: oil.id, countedQuantity: 29, note: 'one bottle leaking' }] }, uid('warehouse'));
   });
 
+  await as('owner', addExtras);
   return { created: true, ...(await riceNumbers(prisma, org.id)) };
 }
 
@@ -156,6 +196,8 @@ function buildServices(client: PrismaClient) {
     products,
     warehouses,
     procurement: new ProcurementService(tenant, stock, audit),
+    payables: new PayablesService(tenant, stock, audit),
+    rules: new ReorderRulesService(tenant, audit),
     sales: new SalesService(tenant, stock, audit),
     transfers: new TransfersService(tenant, stock, audit),
     counts: new ReconciliationService(tenant, stock, audit),

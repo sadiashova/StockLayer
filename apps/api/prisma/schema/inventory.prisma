@@ -14,6 +14,7 @@ enum ProductStatus {
 
 enum StockMovementType {
   PURCHASE_RECEIPT     // stock in from GRN (Member 3 triggers this)
+  PURCHASE_RETURN      // stock sent back to the supplier
   SALE_DISPATCH        // stock out from sales fulfillment
   TRANSFER_OUT         // inter-warehouse transfer deduction
   TRANSFER_IN          // inter-warehouse transfer addition
@@ -143,6 +144,7 @@ model Product {
   costConsumptions   CostLayerConsumption[]
   cogsEntries        CogsEntry[]
   reorderRules       ReorderRule[]
+  purchaseReturnItems PurchaseReturnItem[]
 
   @@unique([organizationId, sku])
   @@index([organizationId, status])
@@ -219,6 +221,7 @@ model Warehouse {
   costConsumptions CostLayerConsumption[]
   cogsEntries      CogsEntry[]
   reorderRules     ReorderRule[]
+  purchaseReturns  PurchaseReturn[]
 
   @@unique([organizationId, code])
   @@index([organizationId, isActive])

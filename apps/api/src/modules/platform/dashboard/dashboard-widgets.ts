@@ -1,5 +1,6 @@
 import type { DashboardWidgets } from '@stocklayer/shared';
 import type { TenantClient } from '../../../core/tenancy/tenant-prisma.service.js';
+import { isLow, loadReorderLevels } from '../../procurement/reorder.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -19,25 +20,18 @@ export async function loadDashboardWidgets(db: TenantClient, can: (permission: s
 }
 
 async function inventoryWidget(db: TenantClient): Promise<NonNullable<DashboardWidgets['inventory']>> {
-  const [products, layers, warehouses, openTransfers] = await Promise.all([
-    db.product.findMany({
-      where: { status: 'ACTIVE', minStockLevel: { gt: 0 } },
-      select: { id: true, sku: true, name: true, unitLabel: true, minStockLevel: true, stockBalances: { where: { quality: 'AVAILABLE' }, select: { quantity: true } } },
-    }),
+  const [levels, layers, warehouses, openTransfers] = await Promise.all([
+    loadReorderLevels(db),
     db.costLayer.findMany({ where: { remainingQty: { gt: 0 } }, select: { warehouseId: true, remainingQty: true, unitCost: true } }),
     db.warehouse.findMany({ where: { isActive: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     db.stockTransfer.count({ where: { status: { in: ['PENDING_APPROVAL', 'APPROVED', 'DISPATCHED', 'PARTIALLY_RECEIVED'] } } }),
   ]);
-  const low = products
-    .map((p) => ({
-      productId: p.id,
-      sku: p.sku,
-      name: p.name,
-      unitLabel: p.unitLabel,
-      available: p.stockBalances.reduce((s, b) => s + Number(b.quantity), 0),
-      minStockLevel: Number(p.minStockLevel),
+  const low = levels
+    .filter(isLow)
+    .map((l) => ({
+      productId: l.productId, sku: l.sku, unitLabel: l.unitLabel, available: l.available, minStockLevel: l.minStock,
+      name: l.warehouseId ? `${l.name} (${l.warehouseName})` : l.name,
     }))
-    .filter((p) => p.available <= p.minStockLevel)
     .sort((a, b) => a.available / a.minStockLevel - b.available / b.minStockLevel);
   const value = new Map<string, number>();
   for (const l of layers) value.set(l.warehouseId, (value.get(l.warehouseId) ?? 0) + Number(l.remainingQty) * Number(l.unitCost));

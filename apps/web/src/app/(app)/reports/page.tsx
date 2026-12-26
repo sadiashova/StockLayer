@@ -19,6 +19,7 @@ function dhakaDate(offsetDays = 0): string {
 
 const BUSINESS: { href: string; title: string; text: string; permission: PermissionKey }[] = [
   { href: "/inventory/reports", title: "Inventory reports", text: "Inventory summary, sales, expiry and near expiry", permission: "inventory.read" },
+  { href: "/procurement/reports", title: "Procurement & finance reports", text: "Purchases, suppliers, low stock, stock analysis, aging, dead stock, financial, profitability", permission: "procurement.read" },
   { href: "/procurement/finance", title: "Valuation & profit", text: "Stock value (FIFO and WAC), revenue, COGS and gross profit", permission: "finance.read" },
 ];
 

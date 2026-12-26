@@ -55,7 +55,7 @@ function PurchaseOrdersContent() {
   // Opened from a reorder suggestion (?productId=&qty=): start a new PO with that product and quantity.
   const [creating, setCreating] = useState<{ productId: string; qty: string } | null>(() => {
     const productId = params.get("productId");
-    return productId && can("procurement.manage") ? { productId, qty: params.get("qty") ?? "" } : null;
+    return productId && can("procurement.manage") ? { productId, qty: params.get("qty") ?? "", warehouseId: params.get("warehouseId") ?? "" } : null;
   });
   const [receiving, setReceiving] = useState<PoDetail | null>(null);
   const [viewing, setViewing] = useState<PoDetail | null>(null);
@@ -198,14 +198,14 @@ function CreatePoDialog({
   onClose,
   onSaved,
 }: {
-  initial: { productId: string; qty: string };
+  initial: { productId: string; qty: string; warehouseId?: string };
   onClose: () => void;
   onSaved: (po: PoDetail) => void;
 }) {
   const suppliers = useApi<{ items: { id: string; name: string; isActive: boolean }[] }>("/procurement/suppliers");
   const warehouses = useApi<{ id: string; name: string; code: string }[]>("/inventory/warehouses");
   const [supplierId, setSupplierId] = useState("");
-  const [warehouseId, setWarehouseId] = useState("");
+  const [warehouseId, setWarehouseId] = useState(initial.warehouseId ?? "");
   const [expectedAt, setExpectedAt] = useState("");
   const [note, setNote] = useState("");
   const [items, setItems] = useState<PoLine[]>([{ ...emptyLine, productId: initial.productId, qty: initial.qty }]);

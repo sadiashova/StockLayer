@@ -1,24 +1,31 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAuth, RequirePermissions } from '../../core/auth/access.decorators.js';
 import type { AuthContext } from '../../core/context/request-context.js';
 import { IdParam } from '../../core/validation/id-param.pipe.js';
 import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe.js';
 import { CostingService } from './costing.service.js';
+import { PayablesService } from './payables.service.js';
+import { ReorderRulesService } from './reorder-rules.service.js';
 import { ProcurementService } from './procurement.service.js';
 import {
   calculateFifoSchema,
   calculateWacSchema,
   createPurchaseOrderSchema,
+  createPurchaseReturnSchema,
   createSupplierSchema,
   purchaseOrderListQuerySchema,
   receiveGrnSchema,
+  reorderRuleSchema,
+  statementQuerySchema,
   reorderSuggestionSchema,
   updateSupplierSchema,
   type CreatePurchaseOrderInput,
+  type CreatePurchaseReturnInput,
   type CreateSupplierInput,
   type PurchaseOrderListQuery,
   type ReceiveGrnInput,
+  type ReorderRuleInput,
   type UpdateSupplierInput,
 } from './procurement.schemas.js';
 import type { z } from 'zod';
@@ -34,6 +41,8 @@ export class ProcurementController {
   constructor(
     private readonly procurement: ProcurementService,
     private readonly costing: CostingService,
+    private readonly payables: PayablesService,
+    private readonly rules: ReorderRulesService,
   ) {}
 
   // ── Suppliers ───────────────────────────────────────────────────────────────
@@ -122,6 +131,56 @@ export class ProcurementController {
   @ApiOperation({ summary: 'Low-stock products with a suggested order quantity' })
   reorderSuggestions() {
     return this.procurement.reorderSuggestions();
+  }
+
+  @Get('reorder-rules')
+  @RequirePermissions('procurement.read')
+  @ApiOperation({ summary: 'Minimum and maximum stock per product and warehouse' })
+  reorderRules() {
+    return this.rules.list();
+  }
+
+  // Same permission as the product's own limits (products are edited with inventory.manage).
+  @Put('reorder-rules')
+  @RequirePermissions('inventory.manage')
+  @ApiOperation({ summary: 'Set the limits of one product in one warehouse' })
+  saveReorderRule(@Body(new ZodValidationPipe(reorderRuleSchema)) body: ReorderRuleInput) {
+    return this.rules.save(body);
+  }
+
+  @Delete('reorder-rules/:id')
+  @RequirePermissions('inventory.manage')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Remove a warehouse limit; the product\'s own limits count again' })
+  removeReorderRule(@Param('id', IdParam()) id: string) {
+    return this.rules.remove(id);
+  }
+
+  // ── Goods sent back to the supplier ─────────────────────────────────────────
+
+  @Get('purchase-returns')
+  @RequirePermissions('procurement.read')
+  @ApiOperation({ summary: 'Goods sent back to suppliers' })
+  purchaseReturns() {
+    return this.payables.listReturns();
+  }
+
+  @Get('purchase-returns/receipts')
+  @RequirePermissions('procurement.read')
+  @ApiOperation({ summary: 'Goods receipts of a supplier that still have units to send back' })
+  returnableReceipts(@Query(new ZodValidationPipe(statementQuerySchema)) query: { supplierId: string }) {
+    return this.payables.returnableReceipts(query.supplierId);
+  }
+
+  @Post('purchase-returns')
+  @RequirePermissions('procurement.manage')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Send goods back: stock, cost layer, average cost and the amount owed in one transaction' })
+  createPurchaseReturn(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(createPurchaseReturnSchema)) body: CreatePurchaseReturnInput,
+  ) {
+    return this.payables.createReturn(body, auth.userId);
   }
 
   // ── Stateless calculators (Member 3's first version, now behind a permission) ──

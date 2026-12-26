@@ -42,6 +42,9 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'CostLayerConsumption',
   'CogsEntry',
   'ReorderRule',
+  'SupplierPayment',
+  'PurchaseReturn',
+  'PurchaseReturnItem',
   // Test-only stand-in model used by the plan-limit tests (exists only in the test database):
 ]);
 
