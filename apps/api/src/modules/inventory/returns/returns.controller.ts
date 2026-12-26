@@ -8,15 +8,17 @@ import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.
 import { ReturnsService } from './returns.service.js';
 
 const returnItemSchema = z.object({
-  productId: z.string().uuid(),
+  /** The sold order line being returned (its product and price come from the sale). */
+  salesOrderItemId: z.string().uuid(),
   quantityReturned: z.number().positive(),
   note: z.string().max(500).optional(),
 });
 
 const createReturnSchema = z.object({
-  salesOrderId: z.string().uuid().optional(),
-  warehouseId: z.string().uuid(),
-  items: z.array(returnItemSchema).min(1),
+  salesOrderId: z.string().uuid(),
+  /** Where the goods come back to; defaults to the warehouse the sale shipped from. */
+  warehouseId: z.string().uuid().optional(),
+  items: z.array(returnItemSchema).min(1).max(100),
   note: z.string().max(500).optional(),
 });
 
@@ -27,7 +29,7 @@ const inspectItemSchema = z.object({
 });
 
 const inspectReturnSchema = z.object({
-  items: z.array(inspectItemSchema).min(1),
+  items: z.array(inspectItemSchema).min(1).max(100),
 });
 
 export type CreateReturnInput = z.infer<typeof createReturnSchema>;
@@ -55,7 +57,7 @@ export class ReturnsController {
   @Post()
   @RequirePermissions('sales.manage')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create a return request' })
+  @ApiOperation({ summary: 'Create a return request for dispatched sales order lines' })
   create(
     @CurrentAuth() auth: AuthContext,
     @Body(new ZodValidationPipe(createReturnSchema)) body: CreateReturnInput,

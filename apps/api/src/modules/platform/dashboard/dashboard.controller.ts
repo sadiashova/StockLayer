@@ -5,6 +5,7 @@ import { CurrentAuth, RequirePermissions } from '../../../core/auth/access.decor
 import type { AuthContext } from '../../../core/context/request-context.js';
 import { PlanLimitService } from '../../../core/limits/plan-limit.service.js';
 import { TenantPrismaService } from '../../../core/tenancy/tenant-prisma.service.js';
+import { loadDashboardWidgets } from './dashboard-widgets.js';
 
 @ApiTags('dashboard')
 @Controller('dashboard')
@@ -16,11 +17,11 @@ export class DashboardController {
 
   @Get()
   @RequirePermissions('dashboard.read')
-  @ApiOperation({ summary: 'Platform numbers for the dashboard (inventory and finance widgets come from Members 2 and 3)' })
+  @ApiOperation({ summary: 'Dashboard numbers: platform tiles plus live inventory, procurement and finance widgets' })
   async summary(@CurrentAuth() auth: AuthContext): Promise<DashboardSummary> {
     const db = this.tenant.db;
     const canAudit = auth.permissions.has('audit.read');
-    const [byStatus, usage, pendingApprovals, recent, settings] = await Promise.all([
+    const [byStatus, usage, pendingApprovals, recent, settings, widgets] = await Promise.all([
       db.user.groupBy({ by: ['status'], _count: { _all: true } }),
       this.limits.usage(),
       db.approvalRequest.count({ where: { status: 'PENDING' } }),
@@ -32,6 +33,7 @@ export class DashboardController {
           })
         : Promise.resolve(null),
       db.organizationSettings.findFirst({ select: { updatedAt: true } }),
+      loadDashboardWidgets(db, (p) => auth.permissions.has(p)),
     ]);
     const count = (s: string) => byStatus.find((r) => r.status === s)?._count._all ?? 0;
     const org = await db.organization.findFirst({ select: { createdAt: true } });
@@ -52,9 +54,10 @@ export class DashboardController {
         { key: 'org', label: 'Create your organization', done: true, href: '/settings' },
         { key: 'settings', label: 'Review currency, timezone and tax settings', done: settingsTouched, href: '/settings' },
         { key: 'team', label: 'Invite your team', done: teamSize > 1, href: '/users' },
-        { key: 'warehouse', label: 'Add a warehouse (inventory module, Member 2)', done: (usage.warehouses.used ?? 0) > 0, href: '/inventory' },
-        { key: 'product', label: 'Add your first product (inventory module, Member 2)', done: (usage.products.used ?? 0) > 0, href: '/inventory' },
+        { key: 'warehouse', label: 'Add a warehouse', done: (usage.warehouses.used ?? 0) > 0, href: '/inventory/warehouses' },
+        { key: 'product', label: 'Add your first product', done: (usage.products.used ?? 0) > 0, href: '/inventory/products' },
       ],
+      widgets,
     };
   }
 }

@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { TenantPrismaService } from '../../core/tenancy/tenant-prisma.service.js';
 import { ProductsController } from './products/products.controller.js';
 import { ProductsService } from './products/products.service.js';
 import { WarehousesController } from './warehouses/warehouses.controller.js';
@@ -16,8 +15,8 @@ import { ReconciliationController } from './reconciliation/reconciliation.contro
 import { ReconciliationService } from './reconciliation/reconciliation.service.js';
 
 @Module({
+  // TenantPrismaService, AuditService and PlanLimitService come from the global CoreModule.
   providers: [
-    TenantPrismaService,
     ProductsService,
     WarehousesService,
     StockService,

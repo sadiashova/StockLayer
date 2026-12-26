@@ -1,7 +1,18 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
-import { CostingService } from './costing.service.js';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { AuditService } from '../../core/audit/audit.service.js';
+import { Errors } from '../../core/errors/app-error.js';
+import { TenantPrismaService, currentOrganizationId } from '../../core/tenancy/tenant-prisma.service.js';
+import { lockDocument, lockProducts, nextDocumentNumber, round4 } from '../inventory/stock/locks.js';
+import { assertNoDuplicates, requireProducts, requireWarehouse } from '../inventory/stock/refs.js';
+import { StockService } from '../inventory/stock/stock.service.js';
+import { calculateSuggestedReorder, calculateWacAfterReceipt } from './costing.service.js';
+import type {
+  CreatePurchaseOrderInput,
+  CreateSupplierInput,
+  PurchaseOrderListQuery,
+  ReceiveGrnInput,
+  UpdateSupplierInput,
+} from './procurement.schemas.js';
 
 export type PoStatus = 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED';
 
@@ -21,6 +32,9 @@ export interface GrnReceiptInput {
     productId: string;
     receiveNowQty: number;
     unitCost?: number;
+    /** Optional batch and expiry (integration): stored on ProductBatch and on the cost layer. */
+    batchNumber?: string;
+    expiresAt?: Date;
   }[];
 }
 
@@ -62,34 +76,12 @@ export interface PlanGrnReceiptParams {
   receipt: GrnReceiptInput;
 }
 
-export interface CommitGrnReceiptParams {
-  organizationId: string;
-  poId: string;
-  receipt: GrnReceiptInput;
-}
-
-export interface CreatePurchaseOrderParams {
-  organizationId: string;
-  supplierId: string;
-  warehouseId: string;
-  poNumber: string;
-  items: {
-    productId: string;
-    orderedQty: number;
-    unitCost: number;
-  }[];
-}
-
 export interface CommitGrnReceiptResult {
   grnId: string;
   grnNumber: string;
   updatedPoStatus: PoStatus;
   updatedLines: GrnProcessResult['updatedLines'];
-  stockLedgerPayloads: GrnProcessResult['stockLedgerPayloads'];
 }
-
-// The transaction client type Prisma exposes inside $transaction callbacks.
-type TxClient = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>;
 
 export function derivePoStatus(lines: PoLineInput[]): PoStatus {
   if (lines.length === 0) return 'DRAFT';
@@ -168,11 +160,18 @@ export function planGrnReceipt(params: PlanGrnReceiptParams): GrnProcessResult {
   };
 }
 
+/**
+ * Suppliers, purchase orders and goods receiving (Member 3), joined to the
+ * shared platform: the organization comes from the session, every query goes
+ * through the tenant client, and a GRN updates stock, cost layers and the
+ * average cost in ONE transaction with Member 2's StockService.
+ */
 @Injectable()
 export class ProcurementService {
   constructor(
-    private readonly db: PrismaService,
-    private readonly costing: CostingService,
+    private readonly tenant: TenantPrismaService,
+    private readonly stock: StockService,
+    private readonly audit: AuditService,
   ) {}
 
   derivePoStatus(lines: PoLineInput[]): PoStatus {
@@ -183,144 +182,299 @@ export class ProcurementService {
     return planGrnReceipt(params);
   }
 
-  /**
-   * Creates a PurchaseOrder with its line items in one transaction.
-   * Every row carries organizationId explicitly.
-   */
-  async createPurchaseOrder(params: CreatePurchaseOrderParams) {
-    return this.db.purchaseOrder.create({
-      data: {
-        organizationId: params.organizationId,
-        poNumber: params.poNumber,
-        supplierId: params.supplierId,
-        warehouseId: params.warehouseId,
-        items: {
-          create: params.items.map((item) => ({
-            organizationId: params.organizationId,
-            productId: item.productId,
-            orderedQty: item.orderedQty,
-            unitCost: item.unitCost,
-          })),
-        },
+  // ── Suppliers ───────────────────────────────────────────────────────────────
+
+  async listSuppliers() {
+    const items = await this.tenant.db.supplier.findMany({
+      orderBy: { name: 'asc' },
+      include: { _count: { select: { purchaseOrders: true } } },
+    });
+    return { items };
+  }
+
+  async createSupplier(input: CreateSupplierInput) {
+    const clash = await this.tenant.db.supplier.findFirst({ where: { name: input.name } });
+    if (clash) throw Errors.conflict('SUPPLIER_EXISTS', `Supplier "${input.name}" already exists.`, { name: 'Already exists.' });
+    const supplier = await this.tenant.db.supplier.create({ data: { organizationId: currentOrganizationId(), ...input } });
+    await this.audit.log({ action: 'supplier.create', entityType: 'Supplier', entityId: supplier.id, metadata: { name: supplier.name } });
+    return supplier;
+  }
+
+  async updateSupplier(id: string, input: UpdateSupplierInput) {
+    const supplier = await this.tenant.db.supplier.findUnique({ where: { id } });
+    if (!supplier) throw Errors.notFound('Supplier');
+    if (input.name && input.name !== supplier.name) {
+      const clash = await this.tenant.db.supplier.findFirst({ where: { name: input.name, NOT: { id } } });
+      if (clash) throw Errors.conflict('SUPPLIER_EXISTS', `Supplier "${input.name}" already exists.`, { name: 'Already exists.' });
+    }
+    const updated = await this.tenant.db.supplier.update({ where: { id }, data: input });
+    await this.audit.log({ action: 'supplier.update', entityType: 'Supplier', entityId: id, metadata: { fields: Object.keys(input) } });
+    return updated;
+  }
+
+  // ── Purchase orders ─────────────────────────────────────────────────────────
+
+  listPurchaseOrders(query: PurchaseOrderListQuery) {
+    return this.tenant.db.purchaseOrder.findMany({
+      where: query.status ? { status: query.status } : undefined,
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+      include: {
+        supplier: { select: { id: true, name: true } },
+        warehouse: { select: { id: true, name: true } },
+        items: { select: { orderedQty: true, receivedQty: true, unitCost: true } },
       },
-      include: { items: true },
     });
   }
 
-  /**
-   * Persists a GRN receipt inside a single Prisma $transaction:
-   *
-   *  1. Fetches the PO + its items — always scoped by organizationId.
-   *  2. Runs planGrnReceipt (pure validation/calculation).
-   *  3. Inside the transaction:
-   *     a. Creates the GoodsReceiptNote (organizationId-scoped).
-   *     b. Updates each PurchaseOrderItem's receivedQty (organizationId-scoped).
-   *     c. Updates the PurchaseOrder status (organizationId-scoped).
-   *     d. Bulk-creates CostLayer rows (each carries organizationId).
-   *
-   * Returns identifiers and payloads the caller needs; does NOT write to the
-   * stock ledger — that belongs to the inventory module.
-   */
-  async commitGrnReceipt(params: CommitGrnReceiptParams): Promise<CommitGrnReceiptResult> {
-    const { organizationId, poId, receipt } = params;
-
-    // 1. Load PO — organizationId in where prevents cross-tenant reads.
-    const po = await this.db.purchaseOrder.findUnique({
-      where: { id: poId, organizationId },
+  async getPurchaseOrder(id: string) {
+    const po = await this.tenant.db.purchaseOrder.findUnique({
+      where: { id },
       include: {
-        items: {
-          where: { organizationId },
-        },
+        supplier: { select: { id: true, name: true } },
+        warehouse: { select: { id: true, name: true } },
+        items: { include: { product: { select: { id: true, sku: true, name: true, unitLabel: true, hasExpiry: true, hasBatch: true } } } },
+        grns: { orderBy: { receivedAt: 'desc' }, include: { costLayers: { select: { productId: true, receivedQty: true, unitCost: true } } } },
       },
     });
+    if (!po) throw Errors.notFound('Purchase order');
+    return po;
+  }
 
-    if (!po) {
-      throw new NotFoundException(`PurchaseOrder ${poId} not found`);
-    }
+  /** Creates a DRAFT purchase order. Supplier, warehouse and products must belong to this organization. */
+  async createPurchaseOrder(input: CreatePurchaseOrderInput, createdById: string) {
+    const organizationId = currentOrganizationId();
+    const productIds = input.items.map((i) => i.productId);
+    assertNoDuplicates(productIds, 'items');
+    const supplier = await this.tenant.db.supplier.findUnique({ where: { id: input.supplierId } });
+    if (!supplier || !supplier.isActive) throw Errors.notFound('Supplier');
+    await requireWarehouse(this.tenant.db, input.warehouseId);
+    await requireProducts(this.tenant.db, productIds, { activeOnly: true });
 
-    if (po.status === 'COMPLETED' || po.status === 'CANCELLED') {
-      throw new BadRequestException(
-        `PurchaseOrder ${po.poNumber} is ${po.status} and cannot receive goods`,
-      );
-    }
-
-    // 2. Validate with a sentinel grnId — pure logic, no DB side-effects.
-    // Throws BadRequestException for over-receiving, unknown products, etc.
-    // before we open a transaction and create any DB rows.
-    const poLines: PoLineInput[] = po.items.map((item) => ({
-      productId: item.productId,
-      orderedQty: Number(item.orderedQty),
-      receivedQty: Number(item.receivedQty),
-      unitCost: Number(item.unitCost),
-    }));
-
-    planGrnReceipt({ organizationId, grnId: '__validate__', poLines, receipt });
-
-    // 3. All writes inside a single transaction.
-    return this.db.$transaction(async (tx: TxClient) => {
-      // 3a. Create GRN — organizationId is explicit in data.
-      const grn = await tx.goodsReceiptNote.create({
-        data: {
-          organizationId,
-          grnNumber: receipt.grnNumber,
-          purchaseOrderId: po.id,
-          warehouseId: receipt.warehouseId,
-          receivedAt: receipt.receivedAt,
-        },
-      });
-
-      // Build final plan with the real grnId so CostLayer rows and
-      // stockLedgerPayloads carry the persisted GRN id, not the sentinel.
-      const plan = planGrnReceipt({
-        organizationId,
-        grnId: grn.id,
-        poLines,
-        receipt,
-      });
-
-      // 3b. Update each PurchaseOrderItem.receivedQty — organizationId-scoped.
-      await Promise.all(
-        plan.updatedLines.map((line) =>
-          tx.purchaseOrderItem.updateMany({
-            where: {
+    const id = await this.audit.track(
+      { action: 'purchase_order.create', entityType: 'PurchaseOrder', metadata: { supplierId: input.supplierId } },
+      () =>
+        this.tenant.db.$transaction(async (tx) => {
+          const poNumber =
+            input.poNumber ??
+            (await nextDocumentNumber(tx, 'PO', async (start) =>
+              (await tx.purchaseOrder.findFirst({ where: { poNumber: { startsWith: start } }, orderBy: { poNumber: 'desc' } }))?.poNumber,
+            ));
+          if (await tx.purchaseOrder.findFirst({ where: { poNumber } })) {
+            throw Errors.conflict('PO_NUMBER_TAKEN', `Purchase order number ${poNumber} is already used.`, { poNumber: 'Already used.' });
+          }
+          const po = await tx.purchaseOrder.create({
+            data: {
+              organizationId,
+              poNumber,
+              supplierId: input.supplierId,
+              warehouseId: input.warehouseId,
+              expectedAt: input.expectedAt,
+              note: input.note,
+              createdById,
+            },
+          });
+          await tx.purchaseOrderItem.createMany({
+            data: input.items.map((item) => ({
               organizationId,
               purchaseOrderId: po.id,
-              productId: line.productId,
-            },
+              productId: item.productId,
+              orderedQty: item.orderedQty,
+              unitCost: item.unitCost,
+            })),
+          });
+          return po.id;
+        }),
+    );
+    return this.getPurchaseOrder(id);
+  }
+
+  async issuePurchaseOrder(id: string) {
+    await this.audit.track({ action: 'purchase_order.issue', entityType: 'PurchaseOrder', entityId: id }, () =>
+      this.tenant.db.$transaction(async (tx) => {
+        await lockDocument(tx, 'PurchaseOrder', id, 'Purchase order');
+        const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
+        if (po.status !== 'DRAFT') throw Errors.conflict('INVALID_STATUS', 'Only draft purchase orders can be issued.');
+        await tx.purchaseOrder.update({ where: { id }, data: { status: 'ISSUED', issuedAt: new Date() } });
+      }),
+    );
+    return this.getPurchaseOrder(id);
+  }
+
+  async cancelPurchaseOrder(id: string) {
+    await this.audit.track({ action: 'purchase_order.cancel', entityType: 'PurchaseOrder', entityId: id }, () =>
+      this.tenant.db.$transaction(async (tx) => {
+        await lockDocument(tx, 'PurchaseOrder', id, 'Purchase order');
+        const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id } });
+        if (po.status !== 'DRAFT' && po.status !== 'ISSUED') {
+          throw Errors.conflict('INVALID_STATUS', 'A purchase order that has received goods cannot be cancelled.');
+        }
+        await tx.purchaseOrder.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: new Date() } });
+      }),
+    );
+    return this.getPurchaseOrder(id);
+  }
+
+  /**
+   * Receives goods against an issued purchase order (partial or full), all in ONE transaction:
+   * GRN row, PO line receivedQty, PO status, AVAILABLE stock + ledger row (Member 2),
+   * a FIFO cost layer per line, optional batch/expiry, and the new weighted average cost.
+   * Only the quantity received now is added to stock (BB-05). A second request for the
+   * same PO waits for the first (row lock) and is checked against the new numbers.
+   */
+  async commitGrnReceipt(poId: string, input: ReceiveGrnInput, actorUserId: string): Promise<CommitGrnReceiptResult> {
+    const organizationId = currentOrganizationId();
+    const receivedAt = input.receivedAt ?? new Date();
+    if (receivedAt.getTime() > Date.now() + 5 * 60_000) throw Errors.validation({ receivedAt: 'The receipt date cannot be in the future.' });
+
+    return this.audit.track(
+      { action: 'purchase_order.receive', entityType: 'PurchaseOrder', entityId: poId, metadata: { lines: input.lines.length } },
+      () =>
+        this.tenant.db.$transaction(async (tx) => {
+          await lockDocument(tx, 'PurchaseOrder', poId, 'Purchase order');
+          const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, include: { items: true } });
+          if (po.status !== 'ISSUED' && po.status !== 'PARTIAL') {
+            throw Errors.conflict('INVALID_STATUS', `Purchase order ${po.poNumber} is ${po.status} and cannot receive goods.`);
+          }
+          const poLines: PoLineInput[] = po.items.map((item) => ({
+            productId: item.productId,
+            orderedQty: Number(item.orderedQty),
+            receivedQty: Number(item.receivedQty),
+            unitCost: Number(item.unitCost),
+          }));
+          const receipt: GrnReceiptInput = {
+            grnNumber: input.grnNumber ?? '',
+            poNumber: po.poNumber,
+            warehouseId: po.warehouseId,
+            receivedAt,
+            lines: input.lines,
+          };
+          // Member 3's pure check first: unknown product, zero or over-receipt -> 400, nothing written.
+          planGrnReceipt({ organizationId, grnId: '__validate__', poLines, receipt });
+
+          const grnNumber =
+            input.grnNumber ??
+            (await nextDocumentNumber(tx, 'GRN', async (start) =>
+              (await tx.goodsReceiptNote.findFirst({ where: { grnNumber: { startsWith: start } }, orderBy: { grnNumber: 'desc' } }))?.grnNumber,
+            ));
+          if (await tx.goodsReceiptNote.findFirst({ where: { grnNumber } })) {
+            throw Errors.conflict('GRN_NUMBER_TAKEN', `Goods receipt ${grnNumber} was already recorded.`, { grnNumber: 'Already used.' });
+          }
+          const grn = await tx.goodsReceiptNote.create({
             data: {
-              receivedQty: line.newReceivedQty,
+              organizationId,
+              grnNumber,
+              purchaseOrderId: po.id,
+              warehouseId: po.warehouseId,
+              receivedAt,
+              createdById: actorUserId,
+              note: input.note,
             },
-          }),
-        ),
-      );
+          });
+          const plan = planGrnReceipt({ organizationId, grnId: grn.id, poLines, receipt: { ...receipt, grnNumber } });
 
-      // 3c. Update PurchaseOrder status — organizationId in where.
-      await tx.purchaseOrder.update({
-        where: { id: po.id, organizationId },
-        data: { status: plan.updatedPoStatus },
-      });
+          await lockProducts(tx, input.lines.map((l) => l.productId));
+          for (const [index, layer] of plan.costLayersToCreate.entries()) {
+            const line = input.lines[index]!;
+            const product = await tx.product.findUniqueOrThrow({ where: { id: layer.productId } });
+            let batchId: string | null = null;
+            if (line.batchNumber) {
+              const batch = await tx.productBatch.upsert({
+                where: { organizationId_productId_batchNumber: { organizationId, productId: layer.productId, batchNumber: line.batchNumber } },
+                create: { organizationId, productId: layer.productId, batchNumber: line.batchNumber, expiresAt: line.expiresAt ?? null },
+                update: line.expiresAt ? { expiresAt: line.expiresAt } : {},
+              });
+              batchId = batch.id;
+            } else if (product.hasBatch || product.hasExpiry) {
+              throw Errors.validation({ lines: `${product.name} needs a batch number${product.hasExpiry ? ' and expiry date' : ''}.` });
+            }
+            if (product.hasExpiry && !line.expiresAt) throw Errors.validation({ lines: `${product.name} needs an expiry date.` });
 
-      // 3d. Bulk-create CostLayers — organizationId on every record.
-      await tx.costLayer.createMany({
-        data: plan.costLayersToCreate.map((layer) => ({
-          organizationId: layer.organizationId,
-          productId: layer.productId,
-          warehouseId: layer.warehouseId,
-          grnId: grn.id,
-          receivedQty: layer.receivedQty,
-          remainingQty: layer.remainingQty,
-          unitCost: layer.unitCost,
-          receivedAt: layer.receivedAt,
-        })),
-      });
+            // WAC over the whole organization: units on hand (all layers) before this receipt.
+            const onHand = await tx.costLayer.aggregate({ where: { productId: layer.productId }, _sum: { remainingQty: true } });
+            const wac = calculateWacAfterReceipt(
+              Number(onHand._sum.remainingQty ?? 0),
+              Number(product.avgCostPerUnit),
+              layer.receivedQty,
+              layer.unitCost,
+            );
 
-      return {
-        grnId: grn.id,
-        grnNumber: grn.grnNumber,
-        updatedPoStatus: plan.updatedPoStatus,
-        updatedLines: plan.updatedLines,
-        stockLedgerPayloads: plan.stockLedgerPayloads,
-      };
+            await this.stock.addStock(tx, organizationId, layer.productId, po.warehouseId, layer.receivedQty, {
+              type: 'PURCHASE_RECEIPT',
+              batchId,
+              layers: [
+                {
+                  quantity: layer.receivedQty,
+                  unitCost: layer.unitCost,
+                  receivedAt,
+                  batchId,
+                  expiresAt: line.expiresAt ?? null,
+                  source: 'GRN',
+                  grnId: grn.id,
+                },
+              ],
+              referenceType: 'GoodsReceiptNote',
+              referenceId: grn.id,
+              actorUserId,
+            });
+            await tx.product.update({ where: { id: layer.productId }, data: { avgCostPerUnit: wac.newAvgCost } });
+          }
+
+          for (const line of plan.updatedLines) {
+            await tx.purchaseOrderItem.updateMany({
+              where: { purchaseOrderId: po.id, productId: line.productId },
+              data: { receivedQty: line.newReceivedQty },
+            });
+          }
+          await tx.purchaseOrder.update({ where: { id: po.id }, data: { status: plan.updatedPoStatus } });
+
+          return { grnId: grn.id, grnNumber, updatedPoStatus: plan.updatedPoStatus, updatedLines: plan.updatedLines };
+        }),
+    );
+  }
+
+  // ── Smart replenishment ─────────────────────────────────────────────────────
+
+  /**
+   * Products at or below their minimum level, with a suggested order quantity:
+   * maxStockLevel - (available + still expected from open purchase orders).
+   * "available" here already excludes reserved units (Member 2's AVAILABLE bucket),
+   * so reservedStock is NOT subtracted a second time.
+   */
+  async reorderSuggestions() {
+    const products = await this.tenant.db.product.findMany({
+      where: { status: 'ACTIVE', minStockLevel: { gt: 0 } },
+      include: { stockBalances: { where: { quality: { in: ['AVAILABLE', 'RESERVED'] } } } },
+      orderBy: { name: 'asc' },
     });
+    const openLines = await this.tenant.db.purchaseOrderItem.findMany({
+      where: { purchaseOrder: { status: { in: ['DRAFT', 'ISSUED', 'PARTIAL'] } } },
+      select: { productId: true, orderedQty: true, receivedQty: true },
+    });
+    const pending = new Map<string, number>();
+    for (const l of openLines) pending.set(l.productId, (pending.get(l.productId) ?? 0) + Number(l.orderedQty) - Number(l.receivedQty));
+
+    const items = [];
+    for (const p of products) {
+      const available = p.stockBalances.filter((b) => b.quality === 'AVAILABLE').reduce((s, b) => s + Number(b.quantity), 0);
+      const reserved = p.stockBalances.filter((b) => b.quality === 'RESERVED').reduce((s, b) => s + Number(b.quantity), 0);
+      if (available > Number(p.minStockLevel)) continue;
+      const pendingPoQty = round4(pending.get(p.id) ?? 0);
+      const maxStock = Math.max(Number(p.maxStockLevel), Number(p.minStockLevel));
+      items.push({
+        productId: p.id,
+        sku: p.sku,
+        name: p.name,
+        unitLabel: p.unitLabel,
+        available: round4(available),
+        reserved: round4(reserved),
+        minStockLevel: Number(p.minStockLevel),
+        maxStockLevel: Number(p.maxStockLevel),
+        pendingPoQty,
+        avgCostPerUnit: Number(p.avgCostPerUnit),
+        suggestedQty: calculateSuggestedReorder({ maxStock, availableStock: available, pendingPoQty }),
+      });
+    }
+    return { items };
   }
 }

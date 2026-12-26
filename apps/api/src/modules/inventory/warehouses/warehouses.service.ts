@@ -1,10 +1,21 @@
-import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException, type OnModuleInit } from '@nestjs/common';
+import { AuditService } from '../../../core/audit/audit.service.js';
+import { PlanLimitService } from '../../../core/limits/plan-limit.service.js';
 import { TenantPrismaService, currentOrganizationId } from '../../../core/tenancy/tenant-prisma.service.js';
 import type { CreateWarehouseInput, UpdateWarehouseInput } from './warehouses.controller.js';
 
 @Injectable()
-export class WarehousesService {
-  constructor(private readonly tenant: TenantPrismaService) {}
+export class WarehousesService implements OnModuleInit {
+  constructor(
+    private readonly tenant: TenantPrismaService,
+    private readonly limits: PlanLimitService,
+    private readonly audit: AuditService,
+  ) {}
+
+  /** Plan limit "warehouses": active warehouses use a place. */
+  onModuleInit() {
+    this.limits.registerCounter('warehouses', (tx) => tx.warehouse.count({ where: { isActive: true } }));
+  }
 
   list() {
     return this.tenant.db.warehouse.findMany({
@@ -38,18 +49,26 @@ export class WarehousesService {
     });
     if (existing) throw new ConflictException(`Warehouse code "${input.code}" is already in use.`);
 
-    return this.tenant.db.warehouse.create({
-      data: {
-        organizationId,
-        name: input.name,
-        code: input.code,
-        address: input.address ?? '',
-      },
-    });
+    const created = await this.limits.createWithinLimit('warehouses', (tx) =>
+      tx.warehouse.create({
+        data: {
+          organizationId,
+          name: input.name,
+          code: input.code,
+          address: input.address ?? '',
+        },
+      }),
+    );
+    await this.audit.log({ action: 'warehouse.create', entityType: 'Warehouse', entityId: created.id, metadata: { code: created.code } });
+    return created;
   }
 
   async update(id: string, input: UpdateWarehouseInput) {
     await this.ensureExists(id);
+    if (input.code) {
+      const clash = await this.tenant.db.warehouse.findFirst({ where: { code: input.code, NOT: { id } } });
+      if (clash) throw new ConflictException(`Warehouse code "${input.code}" is already in use.`);
+    }
     return this.tenant.db.warehouse.update({
       where: { id },
       data: {
@@ -73,7 +92,13 @@ export class WarehousesService {
       );
     }
 
-    return this.tenant.db.warehouse.update({ where: { id }, data: { isActive: false } });
+    const hasAnyStock = await this.tenant.db.stockBalance.findFirst({
+      where: { warehouseId: id, quality: 'RESERVED', quantity: { gt: 0 } },
+    });
+    if (hasAnyStock) throw new ConflictException('This warehouse has reserved stock for open sales orders.');
+    const updated = await this.tenant.db.warehouse.update({ where: { id }, data: { isActive: false } });
+    await this.audit.log({ action: 'warehouse.deactivate', entityType: 'Warehouse', entityId: id });
+    return updated;
   }
 
   private async ensureExists(id: string) {

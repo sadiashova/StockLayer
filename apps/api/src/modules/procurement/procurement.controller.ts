@@ -1,36 +1,34 @@
-/**
- * ProcurementController
- *
- * Routes live under /api/v1/procurement (global prefix set in main.ts).
- *
- * Auth / tenant-scoping status
- * ─────────────────────────────
- * Phase 3 will add JWT authentication and extract organizationId from the
- * session token.  Until then, organizationId is accepted from the request
- * body so the module can be exercised end-to-end.  Every DB query in
- * ProcurementService and CostingService already enforces the organizationId
- * filter, so there is no cross-tenant data leak even without a guard.
- *
- * TODO (Phase 3): apply @UseGuards(JwtAuthGuard, TenantGuard) at class level
- * and remove organizationId from all DTOs.
- */
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Param,
-  Post,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentAuth, RequirePermissions } from '../../core/auth/access.decorators.js';
+import type { AuthContext } from '../../core/context/request-context.js';
+import { IdParam } from '../../core/validation/id-param.pipe.js';
+import { ZodValidationPipe } from '../../core/validation/zod-validation.pipe.js';
 import { CostingService } from './costing.service.js';
 import { ProcurementService } from './procurement.service.js';
-import type { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto.js';
-import type { ReceiveGrnDto } from './dto/receive-grn.dto.js';
-import type { CalculateFifoDto } from './dto/calculate-fifo.dto.js';
-import type { CalculateWacDto } from './dto/calculate-wac.dto.js';
-import type { ReorderSuggestionDto } from './dto/reorder-suggestion.dto.js';
+import {
+  calculateFifoSchema,
+  calculateWacSchema,
+  createPurchaseOrderSchema,
+  createSupplierSchema,
+  purchaseOrderListQuerySchema,
+  receiveGrnSchema,
+  reorderSuggestionSchema,
+  updateSupplierSchema,
+  type CreatePurchaseOrderInput,
+  type CreateSupplierInput,
+  type PurchaseOrderListQuery,
+  type ReceiveGrnInput,
+  type UpdateSupplierInput,
+} from './procurement.schemas.js';
+import type { z } from 'zod';
 
+/**
+ * Procurement (Member 3). Routes under /api/v1/procurement.
+ * The organization always comes from the logged-in session (the global guards
+ * and the tenant client), never from the request body.
+ */
+@ApiTags('procurement')
 @Controller('procurement')
 export class ProcurementController {
   constructor(
@@ -38,193 +36,117 @@ export class ProcurementController {
     private readonly costing: CostingService,
   ) {}
 
-  // ── Purchase Orders ────────────────────────────────────────────────────────
+  // ── Suppliers ───────────────────────────────────────────────────────────────
 
-  /**
-   * POST /api/v1/procurement/purchase-orders
-   *
-   * Creates a new PurchaseOrder with its line items in a single transaction.
-   */
+  @Get('suppliers')
+  @RequirePermissions('procurement.read')
+  @ApiOperation({ summary: 'List suppliers' })
+  listSuppliers() {
+    return this.procurement.listSuppliers();
+  }
+
+  @Post('suppliers')
+  @RequirePermissions('procurement.manage')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a supplier' })
+  createSupplier(@Body(new ZodValidationPipe(createSupplierSchema)) body: CreateSupplierInput) {
+    return this.procurement.createSupplier(body);
+  }
+
+  @Patch('suppliers/:id')
+  @RequirePermissions('procurement.manage')
+  @ApiOperation({ summary: 'Update or deactivate a supplier' })
+  updateSupplier(@Param('id', IdParam()) id: string, @Body(new ZodValidationPipe(updateSupplierSchema)) body: UpdateSupplierInput) {
+    return this.procurement.updateSupplier(id, body);
+  }
+
+  // ── Purchase orders ─────────────────────────────────────────────────────────
+
+  @Get('purchase-orders')
+  @RequirePermissions('procurement.read')
+  @ApiOperation({ summary: 'List purchase orders (filter by status)' })
+  listPurchaseOrders(@Query(new ZodValidationPipe(purchaseOrderListQuerySchema)) query: PurchaseOrderListQuery) {
+    return this.procurement.listPurchaseOrders(query);
+  }
+
+  @Get('purchase-orders/:id')
+  @RequirePermissions('procurement.read')
+  @ApiOperation({ summary: 'One purchase order with lines and goods receipts' })
+  getPurchaseOrder(@Param('id', IdParam()) id: string) {
+    return this.procurement.getPurchaseOrder(id);
+  }
+
   @Post('purchase-orders')
+  @RequirePermissions('procurement.manage')
   @HttpCode(HttpStatus.CREATED)
-  async createPurchaseOrder(@Body() body: CreatePurchaseOrderDto) {
-    assertString(body.organizationId, 'organizationId');
-    assertString(body.supplierId, 'supplierId');
-    assertString(body.warehouseId, 'warehouseId');
-    assertString(body.poNumber, 'poNumber');
-    assertNonEmptyArray(body.items, 'items');
-
-    for (const item of body.items) {
-      assertString(item.productId, 'items[].productId');
-      assertPositiveNumber(item.orderedQty, 'items[].orderedQty');
-      assertNonNegativeNumber(item.unitCost, 'items[].unitCost');
-    }
-
-    return this.procurement.createPurchaseOrder({
-      organizationId: body.organizationId,
-      poNumber: body.poNumber,
-      supplierId: body.supplierId,
-      warehouseId: body.warehouseId,
-      items: body.items,
-    });
-  }
-
-  // ── GRN receiving ──────────────────────────────────────────────────────────
-
-  /**
-   * POST /api/v1/procurement/purchase-orders/:poId/grn
-   *
-   * Receives goods against an existing PO.  All writes run inside a single
-   * Prisma $transaction (GRN row, PO item receivedQty, PO status, CostLayers).
-   * Returns identifiers and stock-ledger payloads for the inventory module.
-   */
-  @Post('purchase-orders/:poId/grn')
-  @HttpCode(HttpStatus.CREATED)
-  async receiveGrn(
-    @Param('poId') poId: string,
-    @Body() body: ReceiveGrnDto,
+  @ApiOperation({ summary: 'Create a draft purchase order' })
+  createPurchaseOrder(
+    @CurrentAuth() auth: AuthContext,
+    @Body(new ZodValidationPipe(createPurchaseOrderSchema)) body: CreatePurchaseOrderInput,
   ) {
-    assertString(poId, 'poId');
-    assertString(body.organizationId, 'organizationId');
-    assertString(body.grnNumber, 'grnNumber');
-    assertString(body.warehouseId, 'warehouseId');
-    assertNonEmptyArray(body.lines, 'lines');
-
-    for (const line of body.lines) {
-      assertString(line.productId, 'lines[].productId');
-      assertPositiveNumber(line.receiveNowQty, 'lines[].receiveNowQty');
-      if (line.unitCost !== undefined) {
-        assertNonNegativeNumber(line.unitCost, 'lines[].unitCost');
-      }
-    }
-
-    const receivedAt = body.receivedAt ? new Date(body.receivedAt) : new Date();
-    if (body.receivedAt !== undefined && isNaN(receivedAt.getTime())) {
-      throw new BadRequestException('receivedAt must be a valid ISO-8601 date string');
-    }
-
-    return this.procurement.commitGrnReceipt({
-      organizationId: body.organizationId,
-      poId,
-      receipt: {
-        grnNumber: body.grnNumber,
-        poNumber: '',   // poNumber is resolved from the DB via poId
-        warehouseId: body.warehouseId,
-        receivedAt,
-        lines: body.lines,
-      },
-    });
+    return this.procurement.createPurchaseOrder(body, auth.userId);
   }
 
-  // ── Costing: FIFO ──────────────────────────────────────────────────────────
+  @Patch('purchase-orders/:id/issue')
+  @RequirePermissions('procurement.manage')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Issue a draft purchase order to the supplier' })
+  issuePurchaseOrder(@Param('id', IdParam()) id: string) {
+    return this.procurement.issuePurchaseOrder(id);
+  }
 
-  /**
-   * POST /api/v1/procurement/costing/fifo
-   *
-   * Stateless FIFO calculation — no DB read.  Pass cost layers from the caller.
-   */
+  @Patch('purchase-orders/:id/cancel')
+  @RequirePermissions('procurement.manage')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel a purchase order that has not received goods' })
+  cancelPurchaseOrder(@Param('id', IdParam()) id: string) {
+    return this.procurement.cancelPurchaseOrder(id);
+  }
+
+  @Post('purchase-orders/:id/grn')
+  @RequirePermissions('procurement.manage')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Receive goods (partial or full): stock, cost layers and average cost in one transaction' })
+  receiveGrn(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', IdParam()) id: string,
+    @Body(new ZodValidationPipe(receiveGrnSchema)) body: ReceiveGrnInput,
+  ) {
+    return this.procurement.commitGrnReceipt(id, body, auth.userId);
+  }
+
+  // ── Smart replenishment ─────────────────────────────────────────────────────
+
+  @Get('reorder-suggestions')
+  @RequirePermissions('procurement.read')
+  @ApiOperation({ summary: 'Low-stock products with a suggested order quantity' })
+  reorderSuggestions() {
+    return this.procurement.reorderSuggestions();
+  }
+
+  // ── Stateless calculators (Member 3's first version, now behind a permission) ──
+
   @Post('costing/fifo')
+  @RequirePermissions('procurement.read')
   @HttpCode(HttpStatus.OK)
-  calculateFifo(@Body() body: CalculateFifoDto) {
-    assertNonEmptyArray(body.layers, 'layers');
-    assertPositiveNumber(body.issueQty, 'issueQty');
-
-    for (const layer of body.layers) {
-      assertString(layer.id, 'layers[].id');
-      assertPositiveNumber(layer.remainingQty, 'layers[].remainingQty');
-      assertPositiveNumber(layer.unitCost, 'layers[].unitCost');
-      assertString(layer.receivedAt, 'layers[].receivedAt');
-      if (isNaN(new Date(layer.receivedAt).getTime())) {
-        throw new BadRequestException('layers[].receivedAt must be a valid ISO-8601 date string');
-      }
-    }
-
-    const layers = body.layers.map((l) => ({
-      id: l.id,
-      remainingQty: l.remainingQty,
-      unitCost: l.unitCost,
-      receivedAt: new Date(l.receivedAt),
-    }));
-
-    return this.costing.calculateFifoIssue(layers, body.issueQty);
+  @ApiOperation({ summary: 'FIFO calculator for given layers (no database)' })
+  calculateFifo(@Body(new ZodValidationPipe(calculateFifoSchema)) body: z.infer<typeof calculateFifoSchema>) {
+    return this.costing.calculateFifoIssue(body.layers, body.issueQty);
   }
 
-  // ── Costing: WAC ──────────────────────────────────────────────────────────
-
-  /**
-   * POST /api/v1/procurement/costing/wac
-   *
-   * Stateless WAC recalculation after a receipt.
-   */
   @Post('costing/wac')
+  @RequirePermissions('procurement.read')
   @HttpCode(HttpStatus.OK)
-  calculateWac(@Body() body: CalculateWacDto) {
-    assertNonNegativeNumber(body.currentQty, 'currentQty');
-    assertNonNegativeNumber(body.currentAvgCost, 'currentAvgCost');
-    assertPositiveNumber(body.receiptQty, 'receiptQty');
-    assertPositiveNumber(body.receiptUnitCost, 'receiptUnitCost');
-
-    return this.costing.calculateWacAfterReceipt(
-      body.currentQty,
-      body.currentAvgCost,
-      body.receiptQty,
-      body.receiptUnitCost,
-    );
+  @ApiOperation({ summary: 'Weighted average cost after a receipt (no database)' })
+  calculateWac(@Body(new ZodValidationPipe(calculateWacSchema)) body: z.infer<typeof calculateWacSchema>) {
+    return this.costing.calculateWacAfterReceipt(body.currentQty, body.currentAvgCost, body.receiptQty, body.receiptUnitCost);
   }
 
-  // ── Costing: reorder suggestion ────────────────────────────────────────────
-
-  /**
-   * POST /api/v1/procurement/costing/reorder-suggestion
-   *
-   * Stateless reorder quantity suggestion.
-   */
   @Post('costing/reorder-suggestion')
+  @RequirePermissions('procurement.read')
   @HttpCode(HttpStatus.OK)
-  reorderSuggestion(@Body() body: ReorderSuggestionDto) {
-    assertPositiveNumber(body.maxStock, 'maxStock');
-    assertNonNegativeNumber(body.availableStock, 'availableStock');
-    if (body.reservedStock !== undefined) {
-      assertNonNegativeNumber(body.reservedStock, 'reservedStock');
-    }
-    if (body.pendingPoQty !== undefined) {
-      assertNonNegativeNumber(body.pendingPoQty, 'pendingPoQty');
-    }
-
-    return {
-      suggestedReorderQty: this.costing.calculateSuggestedReorder({
-        maxStock: body.maxStock,
-        availableStock: body.availableStock,
-        reservedStock: body.reservedStock,
-        pendingPoQty: body.pendingPoQty,
-      }),
-    };
-  }
-}
-
-// ── Lightweight inline guards (no class-validator dependency) ─────────────────
-// Phase 3: replace with StandardSchemaValidationPipe + Zod/Valibot.
-
-function assertString(value: unknown, field: string): asserts value is string {
-  if (typeof value !== 'string' || value.trim() === '') {
-    throw new BadRequestException(`${field} must be a non-empty string`);
-  }
-}
-
-function assertPositiveNumber(value: unknown, field: string): asserts value is number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    throw new BadRequestException(`${field} must be a positive number`);
-  }
-}
-
-function assertNonNegativeNumber(value: unknown, field: string): asserts value is number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    throw new BadRequestException(`${field} must be a non-negative number`);
-  }
-}
-
-function assertNonEmptyArray(value: unknown, field: string): asserts value is unknown[] {
-  if (!Array.isArray(value) || value.length === 0) {
-    throw new BadRequestException(`${field} must be a non-empty array`);
+  @ApiOperation({ summary: 'Reorder quantity calculator (no database)' })
+  reorderSuggestion(@Body(new ZodValidationPipe(reorderSuggestionSchema)) body: z.infer<typeof reorderSuggestionSchema>) {
+    return { suggestedReorderQty: this.costing.calculateSuggestedReorder(body) };
   }
 }

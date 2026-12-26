@@ -1,18 +1,29 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { AuditService } from '../../../core/audit/audit.service.js';
+import { Errors } from '../../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId } from '../../../core/tenancy/tenant-prisma.service.js';
+import { lockDocument, lockProducts, round4 } from '../stock/locks.js';
+import { assertNoDuplicates, requireProducts, requireWarehouse } from '../stock/refs.js';
 import { StockService } from '../stock/stock.service.js';
 import type { CreateReconciliationInput } from './reconciliation.controller.js';
 
+/**
+ * Stock counts. The person who counted cannot approve their own count.
+ * On approval a surplus becomes a new cost layer at the product's average
+ * cost (WAC); a shortage uses up the oldest layers (FIFO), expired ones included.
+ */
 @Injectable()
 export class ReconciliationService {
   constructor(
     private readonly tenant: TenantPrismaService,
     private readonly stock: StockService,
+    private readonly audit: AuditService,
   ) {}
 
   list() {
     return this.tenant.db.stockReconciliation.findMany({
       orderBy: { createdAt: 'desc' },
+      take: 200,
       include: {
         warehouse: { select: { id: true, name: true } },
         _count: { select: { lines: true } },
@@ -25,138 +36,105 @@ export class ReconciliationService {
       where: { id },
       include: {
         warehouse: { select: { id: true, name: true } },
-        lines: {
-          include: {
-            reconciliation: false,
-          },
-        },
+        lines: { include: { product: { select: { id: true, sku: true, name: true } } } },
       },
     });
-    if (!rec) throw new NotFoundException('Reconciliation not found.');
+    if (!rec) throw Errors.notFound('Reconciliation');
     return rec;
   }
 
   async create(input: CreateReconciliationInput, createdById: string) {
     const organizationId = currentOrganizationId();
-
-    // Snapshot current system quantities for each product in this warehouse
     const productIds = input.lines.map((l) => l.productId);
-    const balances = await this.tenant.db.stockBalance.findMany({
-      where: {
-        warehouseId: input.warehouseId,
-        productId: { in: productIds },
-        quality: 'AVAILABLE',
-      },
-    });
+    assertNoDuplicates(productIds, 'lines');
+    await requireWarehouse(this.tenant.db, input.warehouseId);
+    await requireProducts(this.tenant.db, productIds);
 
-    const balanceMap = new Map(balances.map((b) => [b.productId, Number(b.quantity)]));
-
-    return this.tenant.db.stockReconciliation.create({
-      data: {
-        organizationId,
-        warehouseId: input.warehouseId,
-        status: 'PENDING_APPROVAL',
-        note: input.note,
-        createdById,
-        lines: {
-          create: input.lines.map((line) => {
-            const systemQty = balanceMap.get(line.productId) ?? 0;
-            const variance = line.countedQuantity - systemQty;
-            return {
-              productId: line.productId,
-              systemQuantity: systemQty,
-              countedQuantity: line.countedQuantity,
-              variance,
-              note: line.note,
-            };
-          }),
-        },
-      },
-      include: { lines: true },
-    });
-  }
-
-  async approve(id: string, approvedById: string) {
-    const rec = await this.tenant.db.stockReconciliation.findUnique({
-      where: { id },
-      include: { lines: true },
-    });
-    if (!rec) throw new NotFoundException('Reconciliation not found.');
-    if (rec.status !== 'PENDING_APPROVAL') {
-      throw new BadRequestException('Only PENDING_APPROVAL reconciliations can be approved.');
-    }
-
-    const organizationId = currentOrganizationId();
-
-    await this.tenant.db.$transaction(async (tx) => {
-      for (const line of rec.lines) {
-        const variance = Number(line.variance);
-        if (variance === 0) continue;
-
-        const balance = await tx.stockBalance.findFirst({
-          where: {
-            organizationId,
-            productId: line.productId,
-            warehouseId: rec.warehouseId,
-            quality: 'AVAILABLE',
-          },
-        });
-
-        const currentQty = balance ? Number(balance.quantity) : 0;
-        const newQty = currentQty + variance;
-
-        if (balance) {
-          await tx.stockBalance.update({
-            where: { id: balance.id },
-            data: { quantity: newQty },
+    const id = await this.audit.track(
+      { action: 'stock.count.create', entityType: 'StockReconciliation', metadata: { warehouseId: input.warehouseId } },
+      () =>
+        this.tenant.db.$transaction(async (tx) => {
+          // Snapshot what the system says the shelf holds (AVAILABLE stock).
+          const balances = await tx.stockBalance.findMany({
+            where: { warehouseId: input.warehouseId, productId: { in: productIds }, quality: 'AVAILABLE' },
           });
-        } else if (variance > 0) {
-          await tx.stockBalance.create({
-            data: {
-              organizationId,
-              productId: line.productId,
-              warehouseId: rec.warehouseId,
-              quality: 'AVAILABLE',
-              quantity: newQty,
-            },
+          const system = new Map(balances.map((b) => [b.productId, Number(b.quantity)]));
+          const rec = await tx.stockReconciliation.create({
+            data: { organizationId, warehouseId: input.warehouseId, status: 'PENDING_APPROVAL', note: input.note, createdById },
           });
-        }
-
-        await tx.stockMovement.create({
-          data: {
-            organizationId,
-            productId: line.productId,
-            warehouseId: rec.warehouseId,
-            type: 'RECONCILIATION',
-            quality: 'AVAILABLE',
-            quantityChange: variance,
-            balanceAfter: newQty,
-            referenceType: 'StockReconciliation',
-            referenceId: id,
-            actorUserId: approvedById,
-            note: line.note ?? 'Reconciliation adjustment',
-          },
-        });
-      }
-
-      await tx.stockReconciliation.update({
-        where: { id },
-        data: { status: 'APPROVED', approvedById, approvedAt: new Date() },
-      });
-    });
-
+          await tx.reconciliationLine.createMany({
+            data: input.lines.map((line) => {
+              const systemQuantity = system.get(line.productId) ?? 0;
+              return {
+                organizationId,
+                reconciliationId: rec.id,
+                productId: line.productId,
+                systemQuantity,
+                countedQuantity: line.countedQuantity,
+                variance: round4(line.countedQuantity - systemQuantity),
+                note: line.note,
+              };
+            }),
+          });
+          return rec.id;
+        }),
+    );
     return this.get(id);
   }
 
-  async reject(id: string) {
-    const rec = await this.tenant.db.stockReconciliation.findUnique({ where: { id } });
-    if (!rec) throw new NotFoundException('Reconciliation not found.');
-    if (rec.status !== 'PENDING_APPROVAL') {
-      throw new BadRequestException('Only PENDING_APPROVAL reconciliations can be rejected.');
-    }
-    return this.tenant.db.stockReconciliation.update({
-      where: { id },
-      data: { status: 'REJECTED' },
-    });
+  async approve(id: string, approvedById: string) {
+    const organizationId = currentOrganizationId();
+    await this.audit.track({ action: 'stock.count.approve', entityType: 'StockReconciliation', entityId: id }, () =>
+      this.tenant.db.$transaction(async (tx) => {
+        await lockDocument(tx, 'StockReconciliation', id, 'Reconciliation');
+        const rec = await tx.stockReconciliation.findUniqueOrThrow({ where: { id }, include: { lines: true } });
+        if (rec.status !== 'PENDING_APPROVAL') throw Errors.conflict('INVALID_STATUS', 'Only pending counts can be approved.');
+        if (rec.createdById === approvedById) {
+          throw Errors.forbidden('You cannot approve a count you created. Ask another manager.');
+        }
+        await lockProducts(tx, rec.lines.map((l) => l.productId));
+
+        for (const line of rec.lines) {
+          const variance = Number(line.variance);
+          if (variance === 0) continue;
+          const common = {
+            referenceType: 'StockReconciliation',
+            referenceId: id,
+            note: line.note ?? 'Stock count adjustment',
+            actorUserId: approvedById,
+          };
+          if (variance > 0) {
+            const product = await tx.product.findUniqueOrThrow({ where: { id: line.productId } });
+            await this.stock.addStock(tx, organizationId, line.productId, rec.warehouseId, variance, {
+              type: 'RECONCILIATION',
+              layers: [{ quantity: variance, unitCost: Number(product.avgCostPerUnit), source: 'ADJUSTMENT', sourceRefId: line.id }],
+              ...common,
+            });
+          } else {
+            await this.stock.removeStock(tx, organizationId, line.productId, rec.warehouseId, -variance, {
+              type: 'RECONCILIATION',
+              reason: 'ADJUSTMENT',
+              consumptionRef: line.id,
+              includeExpired: true,
+              ...common,
+            });
+          }
+        }
+        await tx.stockReconciliation.update({ where: { id }, data: { status: 'APPROVED', approvedById, approvedAt: new Date() } });
+      }),
+    );
+    return this.get(id);
+  }
+
+  async reject(id: string, actorUserId: string) {
+    await this.audit.track({ action: 'stock.count.reject', entityType: 'StockReconciliation', entityId: id }, () =>
+      this.tenant.db.$transaction(async (tx) => {
+        await lockDocument(tx, 'StockReconciliation', id, 'Reconciliation');
+        const rec = await tx.stockReconciliation.findUniqueOrThrow({ where: { id } });
+        if (rec.status !== 'PENDING_APPROVAL') throw Errors.conflict('INVALID_STATUS', 'Only pending counts can be rejected.');
+        await tx.stockReconciliation.update({ where: { id }, data: { status: 'REJECTED', approvedById: actorUserId, approvedAt: new Date() } });
+      }),
+    );
+    return this.get(id);
   }
 }

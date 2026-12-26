@@ -57,6 +57,24 @@ export interface DashboardSummary {
   /** Latest audit entries; null when the user may not read the audit log. */
   recentActivity: AuditLogEntry[] | null;
   gettingStarted: { key: string; label: string; done: boolean; href: string }[];
+  /** Live widgets from the inventory, procurement and finance modules; null when the user may not read that area. */
+  widgets: DashboardWidgets;
+}
+
+export interface DashboardWidgets {
+  /** Needs inventory.read. */
+  inventory: {
+    lowStockCount: number;
+    /** Up to 5 products at or below their minimum level, lowest first. */
+    lowStock: { productId: string; sku: string; name: string; unitLabel: string; available: number; minStockLevel: number }[];
+    /** Value of the remaining FIFO cost layers per warehouse. */
+    stockValueByWarehouse: { warehouseId: string; label: string; value: number }[];
+    openTransfers: number;
+  } | null;
+  /** Needs procurement.read. */
+  procurement: { draft: number; waitingDelivery: number; openValue: number } | null;
+  /** Needs finance.read. Gross profit (FIFO) of the last 6 months, oldest first. */
+  finance: { profitByMonth: { label: string; value: number }[]; revenue30Days: number; grossProfit30Days: number } | null;
 }
 
 export const choosePlanSchema = z.object({

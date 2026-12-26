@@ -11,7 +11,14 @@ const adjustStockSchema = z.object({
   productId: z.string().uuid(),
   warehouseId: z.string().uuid(),
   quantityChange: z.number().refine((n) => n !== 0, 'Quantity change cannot be zero.'),
+  /** Cost per unit for a stock increase; defaults to the product's average cost. */
+  unitCost: z.number().min(0).optional(),
   note: z.string().max(500).optional(),
+});
+
+const balanceQuerySchema = z.object({
+  productId: z.string().uuid().optional(),
+  warehouseId: z.string().uuid().optional(),
 });
 
 const movementListQuerySchema = z.object({
@@ -32,11 +39,8 @@ export class StockController {
   @Get('balances')
   @RequirePermissions('inventory.read')
   @ApiOperation({ summary: 'Stock balances across all warehouses (optional filters)' })
-  balances(
-    @Query('warehouseId') warehouseId?: string,
-    @Query('productId') productId?: string,
-  ) {
-    return this.stock.balances({ warehouseId, productId });
+  balances(@Query(new ZodValidationPipe(balanceQuerySchema)) query: z.infer<typeof balanceQuerySchema>) {
+    return this.stock.balances(query);
   }
 
   @Get('movements')

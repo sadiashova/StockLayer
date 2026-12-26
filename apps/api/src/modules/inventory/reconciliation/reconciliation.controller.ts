@@ -15,7 +15,7 @@ const reconciliationLineSchema = z.object({
 
 const createReconciliationSchema = z.object({
   warehouseId: z.string().uuid(),
-  lines: z.array(reconciliationLineSchema).min(1),
+  lines: z.array(reconciliationLineSchema).min(1).max(200),
   note: z.string().max(500).optional(),
 });
 
@@ -54,7 +54,7 @@ export class ReconciliationController {
   @Patch(':id/approve')
   @RequirePermissions('stock.adjust')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Approve a reconciliation — applies variance adjustments to stock' })
+  @ApiOperation({ summary: 'Approve a count (not your own) and apply the differences to stock' })
   approve(@CurrentAuth() auth: AuthContext, @Param('id', IdParam()) id: string) {
     return this.reconciliation.approve(id, auth.userId);
   }
@@ -63,7 +63,7 @@ export class ReconciliationController {
   @RequirePermissions('stock.adjust')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reject a reconciliation without applying any changes' })
-  reject(@Param('id', IdParam()) id: string) {
-    return this.reconciliation.reject(id);
+  reject(@CurrentAuth() auth: AuthContext, @Param('id', IdParam()) id: string) {
+    return this.reconciliation.reject(id, auth.userId);
   }
 }

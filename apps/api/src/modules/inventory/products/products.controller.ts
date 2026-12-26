@@ -35,12 +35,20 @@ const productListQuerySchema = z.object({
   categoryId: z.string().uuid().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'DISCONTINUED']).optional(),
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  // 200 so the product pickers on the sales, returns, stock and count pages get one full page.
+  pageSize: z.coerce.number().int().min(1).max(200).default(20),
+});
+
+const createCategorySchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  description: z.string().max(500).optional(),
+  parentId: z.string().uuid().optional(),
 });
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 export type ProductListQuery = z.infer<typeof productListQuerySchema>;
+export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
 // ---------------------------------------------------------------------------
 // Controller
@@ -56,6 +64,22 @@ export class ProductsController {
   @ApiOperation({ summary: 'List products (search, filter by category/status, paginated)' })
   list(@Query(new ZodValidationPipe(productListQuerySchema)) query: ProductListQuery) {
     return this.products.list(query);
+  }
+
+  // Declared before ':id' so "categories" is not read as a product id.
+  @Get('categories')
+  @RequirePermissions('inventory.read')
+  @ApiOperation({ summary: 'List product categories' })
+  categories() {
+    return this.products.categories();
+  }
+
+  @Post('categories')
+  @RequirePermissions('inventory.manage')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({ summary: 'Create a product category' })
+  createCategory(@Body(new ZodValidationPipe(createCategorySchema)) body: CreateCategoryInput) {
+    return this.products.createCategory(body);
   }
 
   @Get(':id')

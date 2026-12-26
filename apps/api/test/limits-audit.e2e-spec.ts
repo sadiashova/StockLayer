@@ -8,16 +8,10 @@ import { createTestApp, TestClient } from './support/app.js';
 import { createTestPrisma, resetDatabase } from './support/db.js';
 import { authContext } from './support/unit.js';
 
-/**
- * TEST-ONLY STAND-IN for Member 2's products and warehouses tables.
- * It exists only in the test database (created here, wiped by resetDatabase)
- * and is never part of the real schema.
- */
-const STAND_IN_DDL = `CREATE TABLE IF NOT EXISTS "LimitTestItem" (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  "organizationId" text NOT NULL,
-  kind text NOT NULL
-)`;
+// Integration: the stand-in table "LimitTestItem" used before Member 2's module existed
+// is gone. These tests now use the real Warehouse and Product tables and the real
+// counters that WarehousesService and ProductsService register at start-up.
+let seq = 0;
 
 describe('Phase 4: plan limits and audit log (e2e)', () => {
   let app: INestApplication;
@@ -28,33 +22,34 @@ describe('Phase 4: plan limits and audit log (e2e)', () => {
 
   const asOrg = <T>(organizationId: string, fn: () => Promise<T>) =>
     RequestContext.run({ requestId: 'limits-test', ip: null, userAgent: null, auth: authContext({ organizationId, userId: undefined as never }) }, fn);
-  const countItems = async (organizationId: string, kind: string) =>
-    Number((await prisma.$queryRawUnsafe<{ n: bigint }[]>(`SELECT count(*) AS n FROM "LimitTestItem" WHERE "organizationId" = $1 AND kind = $2`, organizationId, kind))[0]!.n);
+  const countItems = (organizationId: string, kind: 'warehouses' | 'products') =>
+    kind === 'warehouses'
+      ? prisma.warehouse.count({ where: { organizationId, isActive: true } })
+      : prisma.product.count({ where: { organizationId, status: { not: 'DISCONTINUED' } } });
+  const insertItem = (tx: Parameters<Parameters<PlanLimitService['createWithinLimit']>[1]>[0], kind: 'warehouses' | 'products') => {
+    const organizationId = RequestContext.auth()!.organizationId!;
+    const n = ++seq;
+    return kind === 'warehouses'
+      ? tx.warehouse.create({ data: { organizationId, name: `Limit test ${n}`, code: `LT${n}` } })
+      : tx.product.create({ data: { organizationId, name: `Limit test ${n}`, sku: `LT-${n}` } });
+  };
   const createItem = (kind: 'warehouses' | 'products') =>
     limits.createWithinLimit(kind, async (tx) => {
-      const orgId = RequestContext.auth()!.organizationId!;
-      await tx.$executeRaw`INSERT INTO "LimitTestItem" ("organizationId", kind) VALUES (${orgId}, ${kind})`;
+      await insertItem(tx, kind);
       return 'created';
     });
 
   beforeAll(async () => {
     prisma = createTestPrisma();
     await resetDatabase(prisma);
-    await prisma.$executeRawUnsafe(STAND_IN_DDL);
     await seedDemo(prisma);
     app = await createTestApp();
     limits = app.get(PlanLimitService);
-    for (const kind of ['warehouses', 'products'] as const) {
-      limits.registerCounter(kind, async (tx, organizationId) =>
-        Number((await tx.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "LimitTestItem" WHERE "organizationId" = ${organizationId} AND kind = ${kind}`)[0]!.n),
-      );
-    }
     rajshahi = (await prisma.organization.findUniqueOrThrow({ where: { email: 'info@rajshahimart.test' } })).id;
     dhaka = (await prisma.organization.findUniqueOrThrow({ where: { email: 'info@dhakatraders.test' } })).id;
   });
 
   afterAll(async () => {
-    await prisma.$executeRawUnsafe('DROP TABLE IF EXISTS "LimitTestItem"');
     await app.close();
     await prisma.$disconnect();
   });
@@ -109,6 +104,18 @@ describe('Phase 4: plan limits and audit log (e2e)', () => {
       expect(await countItems(rajshahi, 'warehouses')).toBe(2);
     });
 
+    it('BB-09 over HTTP: a 3rd warehouse on the Starter plan is refused with a clear message', async () => {
+      const owner = new TestClient(app);
+      await owner.login('owner@rajshahimart.test', DEMO_PASSWORD);
+      const res = await owner.post('/inventory/warehouses', { name: 'Third store', code: 'THIRD' });
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('PLAN_LIMIT_REACHED');
+      expect(res.body.error.message).toMatch(/Starter plan allows 2 warehouses/);
+      expect(await countItems(rajshahi, 'warehouses')).toBe(2);
+      const usage = await owner.get('/subscription').expect(200);
+      expect(usage.body.usage.warehouses).toEqual({ used: 2, limit: 2 });
+    });
+
     it('limits are per organization: Dhaka (Growth, 5 warehouses) is not affected by Rajshahi', async () => {
       const results = await asOrg(dhaka, () => Promise.allSettled(Array.from({ length: 7 }, () => createItem('warehouses'))));
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(5);
@@ -139,9 +146,9 @@ describe('Phase 4: plan limits and audit log (e2e)', () => {
       const audit = app.get(AuditService);
       const before = await countItems(rajshahi, 'products');
       const attempt = asOrg(rajshahi, () =>
-        audit.track({ action: 'test.rollback', entityType: 'LimitTestItem' }, () =>
+        audit.track({ action: 'test.rollback', entityType: 'Product' }, () =>
           limits.createWithinLimit('products', async (tx) => {
-            await tx.$executeRaw`INSERT INTO "LimitTestItem" ("organizationId", kind) VALUES (${rajshahi}, 'products')`;
+            await insertItem(tx, 'products');
             throw new Error('simulated failure after the write');
           }),
         ),

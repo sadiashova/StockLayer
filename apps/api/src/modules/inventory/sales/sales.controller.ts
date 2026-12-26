@@ -17,8 +17,14 @@ const createSalesOrderSchema = z.object({
   warehouseId: z.string().uuid(),
   customerName: z.string().max(200).optional(),
   customerRef: z.string().max(100).optional(),
-  items: z.array(salesItemSchema).min(1),
+  items: z.array(salesItemSchema).min(1).max(100),
   note: z.string().max(500).optional(),
+  /** Reserve what is in stock and keep the rest as a backorder (otherwise a shortage is refused). */
+  allowBackorder: z.boolean().optional(),
+});
+
+const salesListQuerySchema = z.object({
+  status: z.enum(['DRAFT', 'CONFIRMED', 'PARTIALLY_FULFILLED', 'FULFILLED', 'CANCELLED']).optional(),
 });
 
 const fulfillItemSchema = z.object({
@@ -27,11 +33,12 @@ const fulfillItemSchema = z.object({
 });
 
 const fulfillOrderSchema = z.object({
-  items: z.array(fulfillItemSchema).min(1),
+  items: z.array(fulfillItemSchema).min(1).max(100),
 });
 
 export type CreateSalesOrderInput = z.infer<typeof createSalesOrderSchema>;
 export type FulfillOrderInput = z.infer<typeof fulfillOrderSchema>;
+export type SalesListQuery = z.infer<typeof salesListQuerySchema>;
 
 @ApiTags('inventory/sales')
 @Controller('inventory/sales')
@@ -41,8 +48,8 @@ export class SalesController {
   @Get()
   @RequirePermissions('sales.read')
   @ApiOperation({ summary: 'List sales orders (filterable by status)' })
-  list(@Query('status') status?: string) {
-    return this.sales.list(status);
+  list(@Query(new ZodValidationPipe(salesListQuerySchema)) query: SalesListQuery) {
+    return this.sales.list(query);
   }
 
   @Get(':id')
@@ -55,7 +62,7 @@ export class SalesController {
   @Post()
   @RequirePermissions('sales.manage')
   @HttpCode(HttpStatus.CREATED)
-  @ApiOperation({ summary: 'Create a sales order and reserve stock' })
+  @ApiOperation({ summary: 'Create a sales order and reserve stock (409 when short, unless allowBackorder)' })
   create(
     @CurrentAuth() auth: AuthContext,
     @Body(new ZodValidationPipe(createSalesOrderSchema)) body: CreateSalesOrderInput,
@@ -67,8 +74,16 @@ export class SalesController {
   @RequirePermissions('sales.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Confirm a draft sales order' })
-  confirm(@CurrentAuth() auth: AuthContext, @Param('id', IdParam()) id: string) {
-    return this.sales.confirm(id, auth.userId);
+  confirm(@Param('id', IdParam()) id: string) {
+    return this.sales.confirm(id);
+  }
+
+  @Patch(':id/allocate')
+  @RequirePermissions('sales.manage')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reserve stock for backordered lines once it has arrived' })
+  allocate(@Param('id', IdParam()) id: string) {
+    return this.sales.allocate(id);
   }
 
   @Patch(':id/fulfill')
@@ -87,7 +102,7 @@ export class SalesController {
   @RequirePermissions('sales.manage')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cancel a sales order and release reserved stock' })
-  cancel(@CurrentAuth() auth: AuthContext, @Param('id', IdParam()) id: string) {
-    return this.sales.cancel(id, auth.userId);
+  cancel(@Param('id', IdParam()) id: string) {
+    return this.sales.cancel(id);
   }
 }

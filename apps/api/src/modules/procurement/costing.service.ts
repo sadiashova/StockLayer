@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PrismaService } from '../../core/prisma/prisma.service.js';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import { TenantPrismaService, type TenantTx } from '../../core/tenancy/tenant-prisma.service.js';
 
 export interface CostLayerInput {
   id: string;
@@ -106,12 +105,9 @@ export function calculateSuggestedReorder(
   return Math.max(0, Number((params.maxStock - effectiveStock).toFixed(4)));
 }
 
-// The transaction client type Prisma exposes inside $transaction callbacks.
-type TxClient = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>;
-
 @Injectable()
 export class CostingService {
-  constructor(private readonly db: PrismaService) {}
+  constructor(private readonly tenant: TenantPrismaService) {}
 
   calculateFifoIssue(layers: CostLayerInput[], issueQty: number): FifoResult {
     return calculateFifoIssue(layers, issueQty);
@@ -136,31 +132,16 @@ export class CostingService {
   }
 
   /**
-   * Fetches active (remainingQty > 0) FIFO cost layers for a product/warehouse
-   * scoped to the given organization. Accepts an optional transaction client so
-   * callers inside a $transaction can pass their `tx` handle.
+   * Active (remainingQty > 0) FIFO cost layers of one product in one warehouse,
+   * oldest first. The tenant client limits them to the logged-in organization.
+   * Pass `tx` when calling from inside a transaction.
    */
-  async fetchFifoLayers(
-    organizationId: string,
-    productId: string,
-    warehouseId: string,
-    tx?: TxClient,
-  ): Promise<CostLayerInput[]> {
-    const client = tx ?? this.db;
+  async fetchFifoLayers(productId: string, warehouseId: string, tx?: TenantTx): Promise<CostLayerInput[]> {
+    const client = tx ?? this.tenant.db;
     const rows = await client.costLayer.findMany({
-      where: {
-        organizationId,
-        productId,
-        warehouseId,
-        remainingQty: { gt: 0 },
-      },
+      where: { productId, warehouseId, remainingQty: { gt: 0 } },
       orderBy: { receivedAt: 'asc' },
-      select: {
-        id: true,
-        remainingQty: true,
-        unitCost: true,
-        receivedAt: true,
-      },
+      select: { id: true, remainingQty: true, unitCost: true, receivedAt: true },
     });
 
     return rows.map((r) => ({

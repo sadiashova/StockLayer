@@ -15,7 +15,7 @@ const transferItemSchema = z.object({
 const createTransferSchema = z.object({
   fromWarehouseId: z.string().uuid(),
   toWarehouseId: z.string().uuid(),
-  items: z.array(transferItemSchema).min(1),
+  items: z.array(transferItemSchema).min(1).max(100),
   note: z.string().max(500).optional(),
 });
 
@@ -26,11 +26,25 @@ const receiveItemSchema = z.object({
 });
 
 const receiveTransferSchema = z.object({
-  items: z.array(receiveItemSchema).min(1),
+  items: z.array(receiveItemSchema).min(1).max(100),
+});
+
+const closeShortSchema = z.object({
+  note: z.string().trim().min(3, 'Write what happened to the missing units.').max(500),
+});
+
+const rejectSchema = z.object({ note: z.string().max(500).optional() });
+
+const transferListQuerySchema = z.object({
+  status: z
+    .enum(['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'DISPATCHED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED_SHORT', 'CANCELLED'])
+    .optional(),
 });
 
 export type CreateTransferInput = z.infer<typeof createTransferSchema>;
 export type ReceiveTransferInput = z.infer<typeof receiveTransferSchema>;
+export type CloseShortInput = z.infer<typeof closeShortSchema>;
+export type TransferListQuery = z.infer<typeof transferListQuerySchema>;
 
 @ApiTags('inventory/transfers')
 @Controller('inventory/transfers')
@@ -40,8 +54,8 @@ export class TransfersController {
   @Get()
   @RequirePermissions('inventory.read')
   @ApiOperation({ summary: 'List inter-warehouse transfers' })
-  list(@Query('status') status?: string) {
-    return this.transfers.list(status);
+  list(@Query(new ZodValidationPipe(transferListQuerySchema)) query: TransferListQuery) {
+    return this.transfers.list(query);
   }
 
   @Get(':id')
@@ -65,7 +79,7 @@ export class TransfersController {
   @Patch(':id/approve')
   @RequirePermissions('transfers.approve')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Approve a pending transfer request' })
+  @ApiOperation({ summary: 'Approve a pending transfer request (not your own request)' })
   approve(@CurrentAuth() auth: AuthContext, @Param('id', IdParam()) id: string) {
     return this.transfers.approve(id, auth.userId);
   }
@@ -88,5 +102,29 @@ export class TransfersController {
     @Body(new ZodValidationPipe(receiveTransferSchema)) body: ReceiveTransferInput,
   ) {
     return this.transfers.receive(id, body, auth.userId);
+  }
+
+  @Patch(':id/reject')
+  @RequirePermissions('transfers.approve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reject or cancel a transfer that has not been dispatched' })
+  reject(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', IdParam()) id: string,
+    @Body(new ZodValidationPipe(rejectSchema)) body: z.infer<typeof rejectSchema>,
+  ) {
+    return this.transfers.reject(id, auth.userId, body.note);
+  }
+
+  @Patch(':id/close-short')
+  @RequirePermissions('transfers.approve')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Close a transfer where less arrived than was sent (records the discrepancy)' })
+  closeShort(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', IdParam()) id: string,
+    @Body(new ZodValidationPipe(closeShortSchema)) body: CloseShortInput,
+  ) {
+    return this.transfers.closeShort(id, body, auth.userId);
   }
 }
