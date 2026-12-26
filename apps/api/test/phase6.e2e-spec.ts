@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
-import { DevMailerService } from '../src/core/mail/dev-mailer.service.js';
+import { MailerService } from '../src/core/mail/mailer.service.js';
 import { DEMO_PASSWORD, seedDemo } from '../src/modules/platform/onboarding/seed-demo.js';
 import { createTestApp, registerBody, TestClient } from './support/app.js';
 import { createTestPrisma, resetDatabase } from './support/db.js';
@@ -10,7 +10,7 @@ const DAY = 24 * 60 * 60 * 1000;
 describe('Phase 6: subscription, admin, account security, approvals, reports (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaClient;
-  let mailer: DevMailerService;
+  let mailer: MailerService;
   let ctg: string;
   let dhaka: string;
   const as = async (email: string, password = DEMO_PASSWORD) => {
@@ -28,7 +28,7 @@ describe('Phase 6: subscription, admin, account security, approvals, reports (e2
     await resetDatabase(prisma);
     await seedDemo(prisma);
     app = await createTestApp();
-    mailer = app.get(DevMailerService);
+    mailer = app.get(MailerService);
     ctg = (await prisma.organization.findUniqueOrThrow({ where: { email: 'info@ctgwholesale.test' } })).id;
     dhaka = (await prisma.organization.findUniqueOrThrow({ where: { email: 'info@dhakatraders.test' } })).id;
   });

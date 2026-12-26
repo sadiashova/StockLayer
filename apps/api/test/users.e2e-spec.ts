@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
-import { DevMailerService } from '../src/core/mail/dev-mailer.service.js';
+import { MailerService } from '../src/core/mail/mailer.service.js';
 import { DEMO_PASSWORD, seedDemo } from '../src/modules/platform/onboarding/seed-demo.js';
 import { createTestApp, TestClient } from './support/app.js';
 import { createTestPrisma, resetDatabase } from './support/db.js';
@@ -186,7 +186,7 @@ describe('Phase 3: RBAC and user management (e2e)', () => {
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({ status: 'INVITED', role: { key: 'SALES_MANAGER' } });
 
-      const mail = app.get(DevMailerService).lastTo(DT('invited'));
+      const mail = app.get(MailerService).lastTo(DT('invited'));
       const token = new URL(mail!.link!).searchParams.get('token')!;
       const guest = new TestClient(app);
       const accepted = await guest.post('/auth/accept-invite', { token, password: 'New-strong-pass-1' });

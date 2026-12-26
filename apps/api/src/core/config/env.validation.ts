@@ -9,6 +9,19 @@ export interface AppEnv {
   SESSION_SECRET: string;
   /** Which proxies may set X-Forwarded-For (Express "trust proxy"). Default: loopback only. */
   TRUST_PROXY: string;
+  /** SMTP settings; null = no SMTP, emails are printed to the console. */
+  SMTP: SmtpSettings | null;
+}
+
+export interface SmtpSettings {
+  host: string;
+  port: number;
+  /** true = TLS from the start (port 465); false = STARTTLS (port 587). */
+  secure: boolean;
+  user: string | null;
+  password: string | null;
+  /** Sender, e.g. "StockLayer <no-reply@example.com>". */
+  from: string;
 }
 
 /** A named range, or an IP address with an optional CIDR prefix (e.g. 10.0.0.0/8). */
@@ -56,6 +69,8 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
     errors.push('TRUST_PROXY must list loopback, linklocal, uniquelocal or IP/CIDR values (comma separated), never true or *.');
   }
 
+  const smtp = readSmtp(raw, errors);
+
   if (errors.length > 0) {
     throw new Error(`Invalid environment configuration (check your .env file):\n- ${errors.join('\n- ')}`);
   }
@@ -66,5 +81,33 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
     WEB_ORIGIN: text(raw.WEB_ORIGIN, 'http://localhost:3000'),
     SESSION_SECRET: sessionSecret,
     TRUST_PROXY: parts.join(', '),
+    SMTP: smtp,
   };
+}
+
+const PLACEHOLDER = /^(CHANGE_ME|YOUR_)/;
+
+/** SMTP is optional: without SMTP_HOST every other SMTP value is ignored and mails go to the console. */
+function readSmtp(raw: Record<string, unknown>, errors: string[]): SmtpSettings | null {
+  const host = text(raw.SMTP_HOST).trim();
+  if (!host) return null;
+  if (PLACEHOLDER.test(host)) errors.push('SMTP_HOST still has the placeholder from .env.example. Put the real server or leave it empty.');
+
+  const port = Number(text(raw.SMTP_PORT, '587').trim() || '587');
+  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('SMTP_PORT must be a port number (usually 587 or 465).');
+
+  const secureText = text(raw.SMTP_SECURE).trim().toLowerCase();
+  if (secureText && secureText !== 'true' && secureText !== 'false') errors.push('SMTP_SECURE must be true or false.');
+  const secure = secureText ? secureText === 'true' : port === 465;
+
+  const user = text(raw.SMTP_USER).trim();
+  const password = text(raw.SMTP_PASSWORD);
+  if (Boolean(user) !== Boolean(password)) errors.push('Set both SMTP_USER and SMTP_PASSWORD, or neither.');
+  if (PLACEHOLDER.test(user) || PLACEHOLDER.test(password)) errors.push('SMTP_USER / SMTP_PASSWORD still have placeholders from .env.example.');
+
+  const from = text(raw.MAIL_FROM).trim();
+  if (!/^([^<>]*<)?[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>?$/.test(from) || PLACEHOLDER.test(from)) {
+    errors.push('MAIL_FROM must be a sender address, e.g. "StockLayer <you@example.com>", when SMTP_HOST is set.');
+  }
+  return { host, port, secure, user: user || null, password: password || null, from };
 }

@@ -34,6 +34,13 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in deploy/.env.production}
       # Caddy and the web container sit on this private Docker network.
       TRUST_PROXY: loopback, uniquelocal
+      # Optional real email (empty SMTP_HOST = links only in the API log)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
 
   web:
     build:

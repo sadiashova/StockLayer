@@ -4,11 +4,15 @@ import request from 'supertest';
 import type TestAgent from 'supertest/lib/agent.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
+import { MAIL_TRANSPORT, type MailTransport } from '../../src/core/mail/mailer.service.js';
 
 export const API = '/api/v1';
 
-export async function createTestApp(): Promise<INestApplication> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+/** Options: `mailTransport` replaces the SMTP transport with a fake one (no network). */
+export async function createTestApp(options: { mailTransport?: MailTransport } = {}): Promise<INestApplication> {
+  const builder = Test.createTestingModule({ imports: [AppModule] });
+  if (options.mailTransport) builder.overrideProvider(MAIL_TRANSPORT).useValue(options.mailTransport);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: ['error'] });
   configureApp(app);
   await app.init();

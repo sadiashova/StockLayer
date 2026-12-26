@@ -40,7 +40,7 @@ were given by the user; "Demo assumption" rows are values not in the brief.
 | D33 | Role and status changes **lock the organization row** (`FOR UPDATE`) before counting Owners. | Two Owners demoting each other at the same time cannot leave zero Owners (tested with parallel requests). |
 | D34 | Active users are **never deleted**, only deactivated; only pending invitations can be deleted. | Keeps audit history and approvals linked to real users. |
 | D35 | Invitations: 7-day one-time link; accepting it sets the password, activates the user and marks the email verified. Password reset links last 1 hour, verification links 24 hours. | Common, simple defaults. |
-| D36 | Emails are **not sent**; `DevMailerService` prints them to the API console and keeps the last 50 in memory for tests. | Project rule: no real emails. A real provider can replace the class later. |
+| D36 | Emails are **not sent**; `MailerService` prints them to the API console and keeps the last 50 in memory for tests. | Project rule: no real emails. A real provider can replace the class later. |
 | D37 | Deactivating a user revokes **all** their sessions immediately. | Rule 8; tested end to end. |
 | D38 | Email stays globally unique, so "Add user" says when an email already has an account (409). | Needed to explain the failure; the email is not linked to any organization in the message. |
 | D39 | Plan limits are enforced by locking the **organization row** (`SELECT ... FOR UPDATE`) and counting inside the same transaction as the insert. | Simple and correct under concurrency without counters that can drift; tested with 10 parallel requests. |

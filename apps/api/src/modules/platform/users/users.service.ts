@@ -8,7 +8,7 @@ import { SessionService } from '../../../core/auth/session.service.js';
 import { UserTokenService } from '../../../core/auth/user-token.service.js';
 import type { AuthContext } from '../../../core/context/request-context.js';
 import { AppError, Errors } from '../../../core/errors/app-error.js';
-import { DevMailerService } from '../../../core/mail/dev-mailer.service.js';
+import { MailerService } from '../../../core/mail/mailer.service.js';
 import { PrismaService } from '../../../core/prisma/prisma.service.js';
 import { PlanLimitService } from '../../../core/limits/plan-limit.service.js';
 import { TenantPrismaService } from '../../../core/tenancy/tenant-prisma.service.js';
@@ -50,7 +50,7 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionService,
     private readonly tokens: UserTokenService,
-    private readonly mailer: DevMailerService,
+    private readonly mailer: MailerService,
     private readonly audit: AuditService,
     private readonly config: ConfigService,
     private readonly limits: PlanLimitService,
