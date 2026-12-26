@@ -6,6 +6,7 @@ import { PrismaModule } from './core/prisma/prisma.module.js';
 import { HealthController } from './health/health.controller.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
+import { ProcurementModule } from './modules/procurement/procurement.module.js';
 
 @Module({
   imports: [
@@ -20,7 +21,7 @@ import { InventoryModule } from './modules/inventory/inventory.module.js';
     CoreModule,
     PlatformModule,
     InventoryModule,
-    // Member 3: import your procurement/finance module here.
+    ProcurementModule,
   ],
   controllers: [HealthController],
 })

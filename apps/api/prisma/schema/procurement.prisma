@@ -1,3 +1,124 @@
 // Member 3: suppliers, purchase orders, GRN, cost layers (FIFO/WAC), finance, intelligence.
 // Rule: every tenant-owned model needs `organizationId String` + a relation to Organization,
 // and an index that starts with organizationId. Use Decimal for money. See docs/FOR_TEAMMATES.md.
+
+
+enum PoStatus {
+  DRAFT
+  ISSUED
+  PARTIAL
+  COMPLETED
+  CANCELLED
+}
+
+model Supplier {
+  id             String          @id @default(cuid())
+  organizationId String
+  name           String
+  contactName    String?
+  email          String?
+  phone          String?
+  address        String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  // TODO: Uncomment once Member 1 adds model Organization in platform.prisma
+  // organization   Organization    @relation(fields: [organizationId], references: [id])
+  purchaseOrders PurchaseOrder[]
+
+  @@index([organizationId])
+}
+
+model PurchaseOrder {
+  id             String              @id @default(cuid())
+  organizationId String
+  poNumber       String
+  supplierId     String
+  warehouseId    String
+  status         PoStatus            @default(DRAFT)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  // TODO: Uncomment once Member 1 & 2 add Organization and Warehouse models
+  // organization   Organization        @relation(fields: [organizationId], references: [id])
+  // warehouse      Warehouse           @relation(fields: [warehouseId], references: [id])
+  supplier       Supplier            @relation(fields: [supplierId], references: [id])
+  items          PurchaseOrderItem[]
+  grns           GoodsReceiptNote[]
+
+  @@unique([organizationId, poNumber])
+  @@index([organizationId, warehouseId])
+}
+
+model PurchaseOrderItem {
+  id              String        @id @default(cuid())
+  organizationId  String
+  purchaseOrderId String
+  productId       String
+  orderedQty      Decimal       @db.Decimal(14, 4)
+  receivedQty     Decimal       @default(0) @db.Decimal(14, 4)
+  unitCost        Decimal       @db.Decimal(14, 4)
+
+  // TODO: Uncomment once Member 1 & 2 add Organization and Product models
+  // organization    Organization  @relation(fields: [organizationId], references: [id])
+  // product         Product       @relation(fields: [productId], references: [id])
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, productId])
+}
+
+model GoodsReceiptNote {
+  id              String        @id @default(cuid())
+  organizationId  String
+  grnNumber       String
+  purchaseOrderId String
+  warehouseId     String
+  receivedAt      DateTime      @default(now())
+
+  // TODO: Uncomment once Member 1 & 2 add Organization and Warehouse models
+  // organization    Organization  @relation(fields: [organizationId], references: [id])
+  // warehouse       Warehouse     @relation(fields: [warehouseId], references: [id])
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  costLayers      CostLayer[]
+
+  @@unique([organizationId, grnNumber])
+  @@index([organizationId, warehouseId])
+}
+
+model CostLayer {
+  id             String            @id @default(cuid())
+  organizationId String
+  productId      String
+  warehouseId    String
+  grnId          String?
+  receivedQty    Decimal           @db.Decimal(14, 4)
+  remainingQty   Decimal           @db.Decimal(14, 4)
+  unitCost       Decimal           @db.Decimal(14, 4)
+  receivedAt     DateTime          @default(now())
+
+  // TODO: Uncomment once Member 1 & 2 add Organization, Product, and Warehouse models
+  // organization   Organization      @relation(fields: [organizationId], references: [id])
+  // product        Product           @relation(fields: [productId], references: [id])
+  // warehouse      Warehouse         @relation(fields: [warehouseId], references: [id])
+  grn            GoodsReceiptNote? @relation(fields: [grnId], references: [id])
+
+  @@index([organizationId, productId, warehouseId, receivedAt])
+}
+
+model ReorderRule {
+  id             String   @id @default(cuid())
+  organizationId String
+  productId      String
+  warehouseId    String
+  minStock       Decimal  @db.Decimal(14, 4)
+  maxStock       Decimal  @db.Decimal(14, 4)
+  updatedAt      DateTime @updatedAt
+
+  // TODO: Uncomment once Member 1 & 2 add Organization, Product, and Warehouse models
+  // organization   Organization @relation(fields: [organizationId], references: [id])
+  // product        Product      @relation(fields: [productId], references: [id])
+  // warehouse      Warehouse    @relation(fields: [warehouseId], references: [id])
+
+  @@unique([organizationId, productId, warehouseId])
+  @@index([organizationId, warehouseId])
+}
