@@ -3,10 +3,12 @@ import { randomUUID } from 'node:crypto';
 import type { CostConsumptionReason, CostLayerSource } from '../../../generated/prisma/client.js';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { Errors } from '../../../core/errors/app-error.js';
+import type { ReportInput } from '../../../core/reports/report.service.js';
 import { TenantPrismaService, currentOrganizationId, type TenantTx } from '../../../core/tenancy/tenant-prisma.service.js';
 import { calculateFifoIssue } from '../../procurement/costing.service.js';
 import { lockProducts, round4 } from './locks.js';
-import type { AdjustStockInput, MovementListQuery } from './stock.controller.js';
+import type { MovementListQuery } from './stock.controller.js';
+import type { AdjustStockInput } from './stock.schemas.js';
 
 type InMovementType = 'PURCHASE_RECEIPT' | 'TRANSFER_IN' | 'RETURN_RESTOCK' | 'RECONCILIATION' | 'ADJUSTMENT_ADD';
 type OutMovementType = 'SALE_DISPATCH' | 'TRANSFER_OUT' | 'ADJUSTMENT_REMOVE' | 'RECONCILIATION';
@@ -72,6 +74,28 @@ export class StockService {
       },
       orderBy: [{ warehouse: { name: 'asc' } }, { product: { name: 'asc' } }],
     });
+  }
+
+  async balancesReport(filter: { warehouseId?: string; productId?: string }): Promise<ReportInput> {
+    const rows = await this.balances(filter);
+    const warehouse = filter.warehouseId ? await this.tenant.db.warehouse.findUnique({ where: { id: filter.warehouseId } }) : null;
+    return {
+      key: 'stock-balances',
+      title: 'Stock balances',
+      filters: filter.warehouseId ? [{ label: 'Warehouse', value: warehouse?.name ?? 'unknown' }] : [],
+      columns: [
+        { key: 'sku', label: 'SKU', type: 'text' },
+        { key: 'product', label: 'Product', type: 'text' },
+        { key: 'warehouse', label: 'Warehouse', type: 'text' },
+        { key: 'state', label: 'State', type: 'text' },
+        { key: 'quantity', label: 'Quantity', type: 'number' },
+        { key: 'unit', label: 'Unit', type: 'text' },
+      ],
+      rows: rows.map((b) => ({
+        sku: b.product.sku, product: b.product.name, warehouse: b.warehouse.name, state: b.quality,
+        quantity: Number(b.quantity), unit: b.product.unitLabel,
+      })),
+    };
   }
 
   async movements(query: MovementListQuery & { productId?: string }) {

@@ -3,6 +3,8 @@ import { ProductsController } from './products/products.controller.js';
 import { ProductsService } from './products/products.service.js';
 import { WarehousesController } from './warehouses/warehouses.controller.js';
 import { WarehousesService } from './warehouses/warehouses.service.js';
+import { PlatformModule } from '../platform/platform.module.js';
+import { AdjustmentsService } from './adjustments/adjustments.service.js';
 import { StockController } from './stock/stock.controller.js';
 import { StockService } from './stock/stock.service.js';
 import { TransfersController } from './transfers/transfers.controller.js';
@@ -15,11 +17,13 @@ import { ReconciliationController } from './reconciliation/reconciliation.contro
 import { ReconciliationService } from './reconciliation/reconciliation.service.js';
 
 @Module({
+  imports: [PlatformModule], // approvals for large adjustments
   // TenantPrismaService, AuditService and PlanLimitService come from the global CoreModule.
   providers: [
     ProductsService,
     WarehousesService,
     StockService,
+    AdjustmentsService,
     TransfersService,
     SalesService,
     ReturnsService,

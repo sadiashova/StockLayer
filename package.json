@@ -21,6 +21,7 @@
     "test:cov": "npm run build:shared && npm run test:cov -w @stocklayer/api",
     "test:cov:all": "npm run build:shared && npm run test:cov:all -w @stocklayer/api",
     "test:e2e": "npm run build:shared && npm run test:e2e -w @stocklayer/api",
+    "mail:test": "npm run build:shared --silent && npm run --silent mail:test -w @stocklayer/api --",
     "db:check": "npm run db:check -w @stocklayer/api",
     "db:migrate": "npm run db:migrate -w @stocklayer/api",
     "db:deploy": "npm run db:deploy -w @stocklayer/api",

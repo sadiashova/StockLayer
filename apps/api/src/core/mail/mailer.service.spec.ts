@@ -1,7 +1,7 @@
 // Tests for real email sending with a FAKE transport (no network, no real email).
 import type { ConfigService } from '@nestjs/config';
 import type { AppEnv } from '../config/env.validation.js';
-import { MailerService, maskEmail, type MailTransport } from './mailer.service.js';
+import { mailTransportProvider, MailerService, maskEmail, type MailTransport } from './mailer.service.js';
 
 const smtpConfig = {
   get: () => ({ host: 'smtp.example.test', port: 587, secure: false, user: 'u', password: 'p', from: 'StockLayer <no-reply@example.test>' }),
@@ -71,5 +71,34 @@ describe('MailerService', () => {
   it('masks addresses for logs', () => {
     expect(maskEmail('rahim@example.test')).toBe('r***@example.test');
     expect(maskEmail('broken')).toBe('***');
+  });
+
+  it('console mode prints the link for the developer', () => {
+    const before = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    try {
+      const mailer = new MailerService(null);
+      const logged = vi.spyOn((mailer as unknown as { logger: { log: (m: string) => void } }).logger, 'log').mockImplementation(() => {});
+      mailer.send(mail);
+      expect(logged.mock.calls[0][0]).toContain(mail.link);
+    } finally {
+      process.env.NODE_ENV = before;
+    }
+  });
+
+  it('SAFETY: with NODE_ENV=test no real transport is made, even with full SMTP settings', () => {
+    expect(process.env.NODE_ENV).toBe('test');
+    expect(mailTransportProvider.useFactory(smtpConfig)).toBeNull();
+  });
+
+  it('outside tests: SMTP settings give a transport, no settings give console mode', () => {
+    const before = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'development';
+    try {
+      expect(mailTransportProvider.useFactory(smtpConfig)).not.toBeNull(); // created only, never used
+      expect(mailTransportProvider.useFactory({ get: () => null } as unknown as ConfigService<AppEnv, true>)).toBeNull();
+    } finally {
+      process.env.NODE_ENV = before;
+    }
   });
 });

@@ -9,7 +9,8 @@ import { CSRF_COOKIE, CSRF_HEADER, SESSION_COOKIE } from './cookies.js';
 import { SessionService } from './session.service.js';
 import { safeEqual } from './tokens.js';
 
-// The four global guards run in this order on EVERY request (see app.module.ts):
+// The global guards run in this order on EVERY request (see core.module.ts):
+//   0. PublicRateLimitGuard - limits requests per IP on public endpoints (core/rate-limit)
 //   1. CsrfGuard      - write requests must carry the CSRF token
 //   2. AuthGuard      - loads the session; checks user + organization status
 //   3. AccessGuard    - deny by default; checks the route's access rule

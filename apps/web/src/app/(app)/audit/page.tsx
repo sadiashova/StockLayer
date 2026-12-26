@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { AuditLogEntry, Paginated } from "@stocklayer/shared";
+import { ExportButton } from "@/components/export-button";
 import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, SearchBox, type Column } from "@/components/ui/data-table";
 import { Dialog } from "@/components/ui/dialog";
@@ -18,6 +19,8 @@ const ACTION_GROUPS = [
   { value: "approval.", label: "Approvals" },
   { value: "plan.", label: "Plan limits" },
   { value: "access.", label: "Access denied" },
+  { value: "stock.", label: "Stock" },
+  { value: "report.", label: "Report exports" },
 ];
 
 export default function AuditPage() {
@@ -59,7 +62,9 @@ export default function AuditPage() {
 
   return (
     <>
-      <PageHeader title="Audit log" description="Who did what and when in your organization. Failed attempts are recorded too. Entries cannot be edited or deleted." />
+      <PageHeader title="Audit log" description="Who did what and when in your organization. Failed attempts are recorded too. Entries cannot be edited or deleted."
+        actions={<ExportButton path="/audit-logs/export" query={{ q: search, action, outcome, from, to }} />}
+      />
       <Card>
         <DataTable
           caption="Audit log"

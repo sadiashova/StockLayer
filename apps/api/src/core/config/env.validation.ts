@@ -88,7 +88,7 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
 const PLACEHOLDER = /^(CHANGE_ME|YOUR_)/;
 
 /** SMTP is optional: without SMTP_HOST every other SMTP value is ignored and mails go to the console. */
-function readSmtp(raw: Record<string, unknown>, errors: string[]): SmtpSettings | null {
+export function readSmtp(raw: Record<string, unknown>, errors: string[]): SmtpSettings | null {
   const host = text(raw.SMTP_HOST).trim();
   if (!host) return null;
   if (PLACEHOLDER.test(host)) errors.push('SMTP_HOST still has the placeholder from .env.example. Put the real server or leave it empty.');

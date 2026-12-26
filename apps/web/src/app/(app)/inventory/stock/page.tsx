@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
+import { LARGE_ADJUSTMENT } from "@stocklayer/shared";
 import { Button } from "@/components/ui/button";
+import { ExportButton } from "@/components/export-button";
 import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dialog } from "@/components/ui/dialog";
@@ -164,6 +166,7 @@ export default function StockPage() {
             emptyTitle="No stock recorded"
             emptyMessage="Stock will appear here after products are received into a warehouse."
             toolbar={
+              <>
               <div className="sm:w-64">
                 <SelectField
                   label="Filter by warehouse"
@@ -173,6 +176,8 @@ export default function StockPage() {
                   options={warehouseOptions}
                 />
               </div>
+              <ExportButton path="/inventory/stock/balances/export" query={{ warehouseId }} />
+              </>
             }
           />
         ) : (
@@ -194,10 +199,10 @@ export default function StockPage() {
         <AdjustStockDialog
           warehouseOptions={warehouseOptions}
           onClose={() => setAdjusting(false)}
-          onSaved={() => {
+          onSaved={(status) => {
             setAdjusting(false);
             balances.reload();
-            toast("Stock adjusted.");
+            toast(status === "PENDING_APPROVAL" ? "Large change: sent for approval. Stock changes after another person approves it." : "Stock adjusted.");
           }}
         />
       )}
@@ -212,7 +217,7 @@ function AdjustStockDialog({
 }: {
   warehouseOptions: { value: string; label: string }[];
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (status: "APPLIED" | "PENDING_APPROVAL") => void;
 }) {
   type ProductOption = { id: string; sku: string; name: string };
   const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
@@ -240,7 +245,7 @@ function AdjustStockDialog({
     setBusy(true);
     setError(null);
     try {
-      await api("/inventory/stock/adjust", {
+      const res = await api<{ status: "APPLIED" | "PENDING_APPROVAL" }>("/inventory/stock/adjust", {
         method: "POST",
         body: {
           productId: form.productId,
@@ -249,7 +254,7 @@ function AdjustStockDialog({
           note: form.note || undefined,
         },
       });
-      onSaved();
+      onSaved(res.status);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -290,7 +295,7 @@ function AdjustStockDialog({
           label="Note"
           value={form.note}
           onChange={(e) => setForm({ ...form, note: e.target.value })}
-          hint="Reason for the adjustment"
+          hint={`Reason for the adjustment. Above ${LARGE_ADJUSTMENT.units} units or ${LARGE_ADJUSTMENT.value.toLocaleString("en-US")} in value another person must approve, and the reason is required.`}
         />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>

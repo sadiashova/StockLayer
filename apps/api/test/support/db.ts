@@ -1,9 +1,9 @@
-import { PrismaPg } from '@prisma/adapter-pg';
+import { createPgAdapter } from '../../src/core/prisma/pg-adapter.js';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 
 /** A Prisma client for the TEST database (DATABASE_URL is the test URL inside e2e runs). */
 export function createTestPrisma(): PrismaClient {
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
+  return new PrismaClient({ adapter: createPgAdapter(process.env.DATABASE_URL!) });
 }
 
 /**
@@ -15,10 +15,11 @@ export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   if (!db.endsWith('_test')) {
     throw new Error(`resetDatabase refused: connected to "${db}", which is not a *_test database.`);
   }
-  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
-    SELECT tablename FROM pg_tables
-    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+  // Only the schema of this connection: other test workers keep their data.
+  const tables = await prisma.$queryRaw<{ schemaname: string; tablename: string }[]>`
+    SELECT schemaname, tablename FROM pg_tables
+    WHERE schemaname = current_schema() AND tablename <> '_prisma_migrations'`;
   if (tables.length === 0) return;
-  const list = tables.map((t) => `"public"."${t.tablename}"`).join(', ');
+  const list = tables.map((t) => `"${t.schemaname}"."${t.tablename}"`).join(', ');
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${list} RESTART IDENTITY CASCADE`);
 }

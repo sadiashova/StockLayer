@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { dhakaDateTime } from '../../core/reports/csv.js';
+import type { ReportInput } from '../../core/reports/report.service.js';
 import { TenantPrismaService } from '../../core/tenancy/tenant-prisma.service.js';
 import { round4 } from '../inventory/stock/locks.js';
 import type { ProfitQuery } from './procurement.schemas.js';
@@ -65,6 +67,56 @@ export class FinanceService {
     return {
       items: rows,
       totals: { quantity: round4(totals.quantity), fifoValue: round4(totals.fifoValue), wacValue: round4(totals.wacValue) },
+    };
+  }
+
+  async valuationReport(): Promise<ReportInput> {
+    const { items, totals } = await this.valuation();
+    return {
+      key: 'stock-valuation',
+      title: 'Stock valuation (FIFO and WAC)',
+      notes: ['FIFO value = remaining cost layers x their cost. WAC value = quantity x weighted average cost. Quantity = available + reserved.'],
+      columns: [
+        { key: 'sku', label: 'SKU', type: 'text' },
+        { key: 'name', label: 'Product', type: 'text' },
+        { key: 'warehouseName', label: 'Warehouse', type: 'text' },
+        { key: 'quantity', label: 'On hand', type: 'number' },
+        { key: 'unitLabel', label: 'Unit', type: 'text' },
+        { key: 'avgCostPerUnit', label: 'Average cost', type: 'money' },
+        { key: 'fifoValue', label: 'FIFO value', type: 'money' },
+        { key: 'wacValue', label: 'WAC value', type: 'money' },
+        { key: 'difference', label: 'FIFO - WAC', type: 'money' },
+      ],
+      rows: items,
+      totals: { ...totals, difference: round4(totals.fifoValue - totals.wacValue) },
+    };
+  }
+
+  async profitReport(query: ProfitQuery): Promise<ReportInput> {
+    const { items, totals } = await this.profit(query);
+    return {
+      key: 'profit',
+      title: 'Revenue, COGS and gross profit by product',
+      filters: [
+        ...(query.from ? [{ label: 'From (Asia/Dhaka)', value: dhakaDateTime(query.from) }] : []),
+        ...(query.to ? [{ label: 'To (Asia/Dhaka)', value: dhakaDateTime(query.to) }] : []),
+      ],
+      notes: ['Customer returns are subtracted. Gross profit = revenue - COGS.'],
+      columns: [
+        { key: 'sku', label: 'SKU', type: 'text' },
+        { key: 'name', label: 'Product', type: 'text' },
+        { key: 'quantity', label: 'Units sold (net)', type: 'number' },
+        { key: 'revenue', label: 'Revenue', type: 'money' },
+        { key: 'fifoCogs', label: 'COGS (FIFO)', type: 'money' },
+        { key: 'wacCogs', label: 'COGS (WAC)', type: 'money' },
+        { key: 'grossProfitFifo', label: 'Gross profit (FIFO)', type: 'money' },
+        { key: 'grossProfitWac', label: 'Gross profit (WAC)', type: 'money' },
+      ],
+      rows: items,
+      totals: {
+        revenue: totals.revenue, fifoCogs: totals.fifoCogs, wacCogs: totals.wacCogs,
+        grossProfitFifo: totals.grossProfitFifo, grossProfitWac: totals.grossProfitWac,
+      },
     };
   }
 

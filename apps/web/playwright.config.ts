@@ -12,6 +12,11 @@ if (!/\/[a-z0-9_]+_test(\?|$)/.test(testDb)) {
   throw new Error("Playwright aborted: DATABASE_URL_TEST must point to a *_test database.");
 }
 
+// Own schema inside the test database, so browser and API tests can run at the same time
+// (see apps/api/scripts/prepare-test-db.ts).
+const browserDb = new URL(testDb);
+browserDb.searchParams.set("schema", "browser");
+
 const API_PORT = 4100;
 const WEB_PORT = 3100;
 
@@ -39,16 +44,17 @@ export default defineConfig({
       command: "npx nest start",
       cwd: "../api",
       url: `http://localhost:${API_PORT}/api/v1/health`,
-      env: { DATABASE_URL: testDb, API_PORT: String(API_PORT), WEB_ORIGIN: `http://localhost:${WEB_PORT}`, NODE_ENV: "test" },
+      env: { DATABASE_URL: browserDb.toString(), API_PORT: String(API_PORT), WEB_ORIGIN: `http://localhost:${WEB_PORT}`, NODE_ENV: "test", SMTP_HOST: "" },
       reuseExistingServer: false,
       timeout: 180_000,
     },
     {
-      command: `npx next dev --port ${WEB_PORT}`,
+      // A production build: like the real app, and no page is compiled in the middle of a test.
+      command: `npx next build && npx next start --port ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/login`,
       env: { API_URL: `http://localhost:${API_PORT}`, NEXT_DIST_DIR: ".next-test" },
       reuseExistingServer: false,
-      timeout: 180_000,
+      timeout: 300_000,
     },
   ],
 });

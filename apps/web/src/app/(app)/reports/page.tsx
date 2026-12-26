@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { SubscriptionUsageReport, UserActivityRow } from "@stocklayer/shared";
+import { ExportButton } from "@/components/export-button";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { TextField } from "@/components/ui/form";
@@ -46,6 +47,7 @@ export default function ReportsPage() {
             <>
               <div className="sm:w-44"><TextField label="From" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></div>
               <div className="sm:w-44"><TextField label="To" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} /></div>
+              <ExportButton path="/reports/user-activity/export" query={{ from, to }} label="Export user activity" disabled={!valid} />
             </>
           }
         />
@@ -54,7 +56,10 @@ export default function ReportsPage() {
         <CardHeader title="Subscription usage" />
         {usage.error ? <ErrorState message={usage.error} onRetry={usage.reload} /> : !usage.data ? <LoadingState rows={3} /> : (
           <>
-            <p className="mb-3 text-sm">{usage.data.planName} plan · {usage.data.status.toLowerCase()}</p>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm">{usage.data.planName} plan · {usage.data.status.toLowerCase()}</p>
+              <ExportButton path="/reports/subscription-usage/export" label="Export usage" />
+            </div>
             <table className="w-full text-sm">
               <caption className="sr-only">Usage against plan limits</caption>
               <thead className="text-left text-xs text-muted">

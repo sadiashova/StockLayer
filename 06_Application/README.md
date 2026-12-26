@@ -50,7 +50,7 @@ npm run dev
 ```
 
 Open http://localhost:3000. API docs (Swagger): http://localhost:4000/api/docs.
-Emails (invites, password reset, verification) are **not sent**: the link is printed in the API console.
+Emails (invites, password reset, verification) are printed in the API console while `SMTP_HOST` is empty. With SMTP set (section 6.1) they are really sent.
 
 ## 4. Demo accounts
 
@@ -125,6 +125,9 @@ for example with a Gmail account made for the project:
    `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURE=` (empty), `SMTP_USER=` the Gmail address,
    `SMTP_PASSWORD=` the app password, `MAIL_FROM="StockLayer <the Gmail address>"`.
 6. Restart the API. Use "Forgot password" with a real address you own to check it.
+
+To check the settings, run `npm run mail:test -- you@example.com`. It sends one test email and says what is wrong if it fails;
+it never prints the password. The automated tests never send real emails, also when `.env` has SMTP values.
 
 Never commit `.env`. Other providers (Outlook, Brevo, Mailtrap for testing) work the same way with their own host and port
 (`SMTP_SECURE=true` for port 465). If sending fails, the API logs the error and the request still answers the same way, so

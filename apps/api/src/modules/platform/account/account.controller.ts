@@ -7,6 +7,7 @@ import {
 } from '@stocklayer/shared';
 import { AllowWhenReadOnly, Authenticated, CurrentAuth, Public, RequirePermissions } from '../../../core/auth/access.decorators.js';
 import type { AuthContext } from '../../../core/context/request-context.js';
+import { LimitPublic } from '../../../core/rate-limit/public-rate-limit.guard.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
 import { AccountService } from './account.service.js';
 
@@ -17,14 +18,16 @@ export class AccountController {
 
   @Post('auth/password-reset/request')
   @Public()
+  @LimitPublic('resetRequest')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Send a password reset link (printed to the API console). Same answer for every email.' })
+  @ApiOperation({ summary: 'Send a password reset link (by SMTP, or in the API console without SMTP). Same answer for every email.' })
   requestReset(@Body(new ZodValidationPipe(passwordResetRequestSchema)) body: PasswordResetRequestInput): Promise<void> {
     return this.account.requestPasswordReset(body.email);
   }
 
   @Post('auth/password-reset/confirm')
   @Public()
+  @LimitPublic('token')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Set a new password with the one-time reset link; logs out all sessions' })
   confirmReset(@Body(new ZodValidationPipe(passwordResetConfirmSchema)) body: PasswordResetConfirmInput): Promise<void> {
@@ -33,6 +36,7 @@ export class AccountController {
 
   @Post('auth/verify-email/confirm')
   @Public()
+  @LimitPublic('token')
   @AllowWhenReadOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Confirm an email address with the one-time verification link' })

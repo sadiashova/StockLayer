@@ -34,11 +34,16 @@ export function createSmtpTransport(smtp: SmtpSettings): MailTransport {
   });
 }
 
-/** Nest provider: SMTP transport when SMTP_HOST is set, otherwise null (console mode). */
+/**
+ * Nest provider: SMTP transport when SMTP_HOST is set, otherwise null (console mode).
+ * With NODE_ENV=test it is ALWAYS null, also when the developer's .env has real SMTP values:
+ * automated tests must never send real emails. Tests that need SMTP inject a fake transport.
+ */
 export const mailTransportProvider = {
   provide: MAIL_TRANSPORT,
   inject: [ConfigService],
   useFactory: (config: ConfigService<AppEnv, true>): MailTransport | null => {
+    if (process.env.NODE_ENV === 'test') return null;
     const smtp = config.get('SMTP', { infer: true });
     return smtp ? createSmtpTransport(smtp) : null;
   },

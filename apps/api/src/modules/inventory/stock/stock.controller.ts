@@ -1,20 +1,15 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { CurrentAuth, RequirePermissions } from '../../../core/auth/access.decorators.js';
 import type { AuthContext } from '../../../core/context/request-context.js';
+import { ReportService } from '../../../core/reports/report.service.js';
 import { IdParam } from '../../../core/validation/id-param.pipe.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
+import { AdjustmentsService } from '../adjustments/adjustments.service.js';
+import { adjustStockSchema, type AdjustStockInput } from './stock.schemas.js';
 import { StockService } from './stock.service.js';
-
-const adjustStockSchema = z.object({
-  productId: z.string().uuid(),
-  warehouseId: z.string().uuid(),
-  quantityChange: z.number().refine((n) => n !== 0, 'Quantity change cannot be zero.'),
-  /** Cost per unit for a stock increase; defaults to the product's average cost. */
-  unitCost: z.number().min(0).optional(),
-  note: z.string().max(500).optional(),
-});
 
 const balanceQuerySchema = z.object({
   productId: z.string().uuid().optional(),
@@ -28,19 +23,32 @@ const movementListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-export type AdjustStockInput = z.infer<typeof adjustStockSchema>;
 export type MovementListQuery = z.infer<typeof movementListQuerySchema>;
 
 @ApiTags('inventory/stock')
 @Controller('inventory/stock')
 export class StockController {
-  constructor(private readonly stock: StockService) {}
+  constructor(
+    private readonly stock: StockService,
+    private readonly adjustments: AdjustmentsService,
+    private readonly reports: ReportService,
+  ) {}
 
   @Get('balances')
   @RequirePermissions('inventory.read')
   @ApiOperation({ summary: 'Stock balances across all warehouses (optional filters)' })
   balances(@Query(new ZodValidationPipe(balanceQuerySchema)) query: z.infer<typeof balanceQuerySchema>) {
     return this.stock.balances(query);
+  }
+
+  @Get('balances/export')
+  @RequirePermissions('inventory.read')
+  @ApiOperation({ summary: 'Stock balances as CSV (same filters)' })
+  async exportBalances(
+    @Query(new ZodValidationPipe(balanceQuerySchema)) query: z.infer<typeof balanceQuerySchema>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<string> {
+    return this.reports.csv(res, await this.reports.build(await this.stock.balancesReport(query)));
   }
 
   @Get('movements')
@@ -60,12 +68,15 @@ export class StockController {
   @Post('adjust')
   @RequirePermissions('stock.adjust')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Manual stock adjustment (positive or negative)' })
-  adjust(
+  @ApiOperation({ summary: 'Manual stock adjustment. 200 = applied; 202 = large change, waiting for approval by another person' })
+  async adjust(
     @CurrentAuth() auth: AuthContext,
     @Body(new ZodValidationPipe(adjustStockSchema)) body: AdjustStockInput,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.stock.adjust(body, auth.userId);
+    const result = await this.adjustments.adjust(auth, body);
+    if (result.status === 'PENDING_APPROVAL') res.status(HttpStatus.ACCEPTED);
+    return result;
   }
 
   @Get('products/:id/history')

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { ExportButton } from "@/components/export-button";
 import { Card, CardHeader, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { TextField } from "@/components/ui/form";
@@ -59,7 +60,7 @@ export default function FinancePage() {
   const valuation = useApi<Valuation>("/finance/valuation");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const profit = useApi<Profit>("/finance/profit", { from: from || undefined, to: to ? `${to}T23:59:59` : undefined });
+  const profit = useApi<Profit>("/finance/profit", { from: from || undefined, to: to || undefined });
 
   const valuationColumns: Column<ValuationRow>[] = [
     { key: "product", header: "Product", render: (r) => <span><span className="block font-medium">{r.name}</span><span className="text-xs text-muted">{r.sku}</span></span> },
@@ -88,7 +89,10 @@ export default function FinancePage() {
       />
 
       <section aria-labelledby="valuation-heading" className="flex flex-col gap-4">
-        <h2 id="valuation-heading" className="text-lg font-semibold">Stock valuation</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="valuation-heading" className="text-lg font-semibold">Stock valuation</h2>
+          <ExportButton path="/finance/valuation/export" label="Export valuation" />
+        </div>
         {valuation.error ? (
           <ErrorState message={valuation.error} onRetry={valuation.reload} />
         ) : !valuation.data ? (
@@ -118,7 +122,10 @@ export default function FinancePage() {
       </section>
 
       <section aria-labelledby="profit-heading" className="mt-8 flex flex-col gap-4">
-        <h2 id="profit-heading" className="text-lg font-semibold">Revenue, COGS and gross profit</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="profit-heading" className="text-lg font-semibold">Revenue, COGS and gross profit</h2>
+          <ExportButton path="/finance/profit/export" query={{ from, to }} label="Export profit" />
+        </div>
         <Card>
           <CardHeader title="Period" description="Leave empty for all time. Customer returns are subtracted." />
           <div className="grid gap-3 sm:grid-cols-2">

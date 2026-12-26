@@ -52,11 +52,15 @@ export const purchaseOrderListQuerySchema = z.object({
   status: z.enum(['DRAFT', 'ISSUED', 'PARTIAL', 'COMPLETED', 'CANCELLED']).optional(),
 });
 
+/** "2026-12-27" means the whole day in Asia/Dhaka; a full date-time is used as it is. */
+const reportDate = (end: boolean) =>
+  z.preprocess(
+    (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T${end ? '23:59:59.999' : '00:00:00'}+06:00` : v),
+    z.coerce.date().optional(),
+  );
+
 export const profitQuerySchema = z
-  .object({
-    from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
-  })
+  .object({ from: reportDate(false), to: reportDate(true) })
   .refine((q) => !q.from || !q.to || q.from <= q.to, { message: '"from" must be before "to".', path: ['from'] });
 
 // Stateless calculators kept from Member 3's first version.

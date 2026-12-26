@@ -405,3 +405,33 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 5. **কী এখনো বাকি?**
    `docs/REMAINING_WORK.md` দেখুন: supplier payment, supplier comparison, RFQ, bin, serial number, CSV import
    (owner-রা পরে করবে), আর return/transfer এখনো WAC বদলায় না।
+
+---
+
+## Remaining work, Part A (Member 1): email check, request limit, বড় adjustment, CSV export
+
+### কী বানানো হলো
+- **Email দুই mode-এ প্রমাণ করা:** console mode আর SMTP mode। Test-এ fake transport থাকে, তাই real email যায় না।
+- **`npm run mail:test -- নিজের@email`**: নিজের SMTP setting ঠিক আছে কি না দেখার command। Password কখনো দেখায় না।
+- **Request limiter:** login ছাড়া যেসব endpoint চলে, সেখানে এক IP থেকে বেশি request এলে 429।
+- **বড় stock adjustment:** 100 unit-এর বেশি বা 50,000 টাকার বেশি হলে অন্য একজনের approval লাগে।
+- **CSV export:** file-এ সময়, filter আর organization-এর নাম থাকে।
+
+### কীভাবে কাজ করে
+1. Limiter সবার আগের guard। Public endpoint হলে IP ধরে গোনে, limit পার হলে "কত মিনিট পরে চেষ্টা করুন" বলে।
+2. Adjustment এলে `isLargeAdjustment()` দেখে ছোট না বড়। ছোট হলে সাথে সাথে হয় (200)। বড় হলে একটা request তৈরি হয় (202), stock বদলায় না।
+3. অন্য একজন approve করলে তখন product row lock করে stock আবার check হয়, তারপর বদলায়।
+4. CSV-তে কোনো নাম `=` দিয়ে শুরু হলে আগে একটা `'` বসে, তাই Excel সেটাকে formula ভাবে না।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/core/rate-limit/public-rate-limit.guard.ts`, `core/reports/csv.ts`, `core/mail/mail-test.ts`
+- `apps/api/src/modules/inventory/adjustments/adjustments.service.ts`, `packages/shared/src/reports.ts`
+- Test: `apps/api/test/platform-extra.e2e-spec.ts`
+
+### Viva questions
+1. **CSV formula injection কী?** Product-এর নাম `=HYPERLINK(...)` হলে Excel file খোলার সময় সেটা চালাতে পারে। আমরা নামের আগে `'` দিই, তাই সেটা শুধু text।
+2. **Negative number-এর আগে `'` দেন না কেন?** Number type আলাদা করে জানা আছে, number-এ formula থাকতে পারে না। `'` দিলে Excel যোগ করতে পারত না।
+3. **নিজের request নিজে approve করা যায় না কেন?** Separation of duties: একজন একা stock সরিয়ে নিজেই সেটা বৈধ করতে পারবে না।
+4. **দুইজন একসাথে approve করলে?** Update-টা শুধু status PENDING থাকলে চলে। একজন জেতে, অন্যজন 409 পায়। Test-এ stock একবারই বদলেছে।
+5. **Limiter-এর দুর্বলতা কী?** Counter memory-তে, তাই API restart হলে শূন্য হয়, আর একাধিক server হলে Redis লাগবে।
+6. **Limit ভেঙে দুবারে 90 করে দিলে?** এটা আটকায় না। প্রতিটা change audit log-এ থাকে, আর এটা `DECISIONS.md`-তে known limit হিসেবে লেখা।

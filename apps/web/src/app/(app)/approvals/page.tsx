@@ -137,7 +137,7 @@ function NewRequestDialog({ onClose, onCreated }: { onClose: () => void; onCreat
   }
 
   return (
-    <Dialog open onClose={onClose} title="New approval request" description="Ask an approver to change a user's role. Members 2 and 3 will add more request types (transfers, purchase orders).">
+    <Dialog open onClose={onClose} title="New approval request" description="Ask an approver to change a user's role. Large stock adjustments are requested from the Stock page.">
       <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
         {error && <Alert tone="danger">{error}</Alert>}
         {options.error && <Alert tone="danger">{options.error}</Alert>}

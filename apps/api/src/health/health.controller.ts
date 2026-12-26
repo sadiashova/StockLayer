@@ -1,4 +1,5 @@
 import { Controller, Get, HttpCode, HttpStatus, Res } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { Public } from '../core/auth/access.decorators.js';
 import { PrismaService } from '../core/prisma/prisma.service.js';
@@ -15,6 +16,7 @@ export interface HealthResult {
  * It returns no tenant data. Marked @Public() because every route without an
  * access rule is closed by default.
  */
+@SkipThrottle() // monitoring calls it often
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}

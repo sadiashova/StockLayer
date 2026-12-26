@@ -11,6 +11,7 @@ import { SessionService } from '../../../core/auth/session.service.js';
 import { randomToken } from '../../../core/auth/tokens.js';
 import { RequestContext, type AuthContext } from '../../../core/context/request-context.js';
 import { Errors } from '../../../core/errors/app-error.js';
+import { LimitPublic } from '../../../core/rate-limit/public-rate-limit.guard.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
 import { AccountService } from '../account/account.service.js';
 import { AuthService, toMeResponse, type ClientMeta } from './auth.service.js';
@@ -42,6 +43,7 @@ export class AuthController {
 
   @Post('register')
   @Public()
+  @LimitPublic('register')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Onboarding: create an organization with its Owner, settings and a 14-day trial' })
   async register(
@@ -50,7 +52,7 @@ export class AuthController {
   ): Promise<MeResponse> {
     const { token } = await this.auth.register(body, clientMeta());
     const me = await this.startSession(token, res);
-    // The owner gets a verification link (printed to the API console; no real email).
+    // The owner gets a verification link (by SMTP, or in the API console without SMTP).
     await this.account.issueVerification(me.user.id, me.user.email, me.user.name);
     return me;
   }
@@ -69,6 +71,7 @@ export class AuthController {
 
   @Post('accept-invite')
   @Public()
+  @LimitPublic('token')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Accept an invitation: set a password with the one-time link token and log in' })
   async acceptInvite(

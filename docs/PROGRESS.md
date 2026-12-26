@@ -281,3 +281,17 @@ Goal: finish authentication, join all three members' work into one running proje
 
 Next (for the user): check the work, `git push -u origin integration/full-project`, open a PR into `main`,
 make `main` the default branch on GitHub, then teammates branch from `integration/full-project`.
+
+## Remaining work (branch `finish/remaining-work`, started 2026-12-27)
+
+Instructions: `docs/Remaining_Work_Prompt.md`. Fetched first: no teammate had newer commits than `integration/full-project`.
+
+### Part A: Member 1. Done 2026-12-27
+- Email: verification, reset and invitation proven in console mode and SMTP mode (fake transport); `npm run mail:test`;
+  tests can no longer reach a real mail server (D81).
+- Request limits on public endpoints (D82). Large stock adjustments need approval (D83).
+- CSV export: audit log, user activity, subscription usage, stock balances, valuation, profit (D84).
+- Date-only filters of the profit report now mean whole days in Asia/Dhaka (they were UTC before).
+- Test speed: one schema per test worker, browser tests on a production build (D85).
+- Real results: typecheck 0, lint 0; unit **242/242** (22 files); API e2e **139/139** (11 files); browser **35/35**.
+- Not run: `mail:test` against the real mail server (the user does this).
