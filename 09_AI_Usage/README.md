@@ -1,6 +1,6 @@
-# 09_AI_Usage: Member 1 (platform, security, shared UI, and the integration)
+# 09_AI_Usage
 
-This file records how AI was used for Member 1's part, honestly and completely, so markers can see what was
+This file records how AI was used for the platform part, the integration and the remaining work of all three areas, honestly and completely, so markers can see what was
 generated and what a person checked. **The "Human verification" column is left empty on purpose: the student
 fills it in after reviewing each item.**
 
@@ -25,6 +25,10 @@ The AI worked only inside the project folder, used only the `stocklayer` and `st
 | P5 | "Build Phases 1 to 8 in one run": loop per phase (plan → build + tests → run checks → browser/endpoint check → PROGRESS → VIVA_NOTES → local commit), failure rules, safety limits, decisions on plans/trial/suspension, final report | chat (rules summarised in `docs/PROGRESS.md` and `docs/DECISIONS.md`) |
 | P6 | "StockLayer: finish authentication, join all three members' work, and list what is left": read the brief and task split, optional SMTP, new branch `integration/full-project`, `--no-ff` merges, fix integration problems, tests, documents, `docs/REMAINING_WORK.md`, team messages; safety limits (no push, no history rewrite, only `stocklayer_test` may be wiped, no test weakened) | chat (summarised in `docs/INTEGRATION_CHANGES.md` and `docs/PROGRESS.md`) |
 
+| P7 | "Read docs/Remaining_Work_Prompt.md and follow it. Start with Part A.": finish the open work of all three areas, tests, documents and submission folders; never open `.env`, no real emails, no push | `docs/Remaining_Work_Prompt.md` |
+
+Prompts of Members 2 and 3 for their own branches: `[TEAM TO FILL IN: tools and prompts, or "no AI used"]`
+
 ## 3. Generated outputs and verification
 
 | # | Output (commit) | What the AI produced | How the AI checked it | Human verification (student) |
@@ -46,6 +50,15 @@ The AI worked only inside the project folder, used only the `stocklayer` and `st
 | O15 | `d0079c9` web + seed | Transfers, procurement (orders, suppliers, reorder) and finance pages, live widgets, `errorText`, demo inventory seed | Browser 33/33; `npm run build`; seed run on main DB (FIFO 16,000 / WAC 16,500); 24-step walkthrough through the web proxy on the test DB | |
 | O16 | `1e9bb8c` + docs | Allocate test; `docs/INTEGRATION_CHANGES.md`, D66–D80, API reference, ERD, `07_Testing_QA`, `06_Application` SMTP guide, `docs/REMAINING_WORK.md` | Checked against code and test files; test numbers copied from real runs | |
 
+| O17 | `674c334` | Email check, request limits, approval of large changes, CSV export | Unit 242, API 139, browser 35 | |
+| O18 | `aa62e8f` | SKU, units, goods in transit, inventory reports, unit tests | Unit 271, API 154, browser 35 + 4 | |
+| O19 | `95c2ff5` | Limits per warehouse, payments, purchase returns, analysis, reports | Unit 288, API 173, browser 43 | |
+| O20 | Commit after `95c2ff5` | Folders 01, 02, 05, 08, 10; root README; QA documents; more tests for the cost engine | Test names in `02_Requirements` checked by a script; sample reports exported from the application; market facts read on the linked pages; unit 292 | |
+
+`[TEAM TO FILL IN: the column "Human verification" above: who checked it, how, and when]`
+
+O17 to O20 were made with Claude Opus 5.6.
+
 ## 4. Problems the AI made and fixed (examples)
 
 - Audit rows written inside a locked transaction caused timeouts under parallel load (found by its own test).
@@ -58,6 +71,11 @@ The AI worked only inside the project folder, used only the `stocklayer` and `st
 - Validation messages for single fields were not shown in the web pages (only "Validation failed"); `errorText()` was added.
 - AI-written integration code first failed lint (a useless spread, a sort without a compare function, React
   state set inside an effect); each was fixed in the code, not by turning the rule off.
+
+- In the last part, two new browser tests expected wrong numbers, because another test file had changed the same product.
+  The application was right and the tests were corrected.
+- Search summaries gave a price and features for local products that could not be found on the makers' pages. They were left out
+  of the market research.
 
 These show why every AI output must be reviewed by a person: please fill in the verification column.
 

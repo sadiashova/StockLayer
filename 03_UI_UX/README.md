@@ -7,4 +7,4 @@
 | [wireframes.md](wireframes.md) | Low-fidelity wireframes of key screens and the responsive rules |
 
 High-fidelity screens and prototype: the running application (see `06_Application/README.md`).
-Figma: not created by Member 1. If the team makes a Figma file, add its link here.
+Figma: `[TEAM TO FILL IN: link, or write that the running application is the prototype]`

@@ -1,0 +1,16 @@
+Report,Stock balances
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filters,none
+
+SKU,Product,Warehouse,State,Quantity,Unit
+OIL-5L,Soybean oil 5 L,Mirpur Branch Store,AVAILABLE,10,bottle
+RICE-25KG,Miniket rice 25 kg,Tejgaon Main Warehouse,AVAILABLE,50,bag
+RICE-25KG,Miniket rice 25 kg,Tejgaon Main Warehouse,RESERVED,0,bag
+OIL-5L,Soybean oil 5 L,Tejgaon Main Warehouse,RESERVED,0,bottle
+OIL-5L,Soybean oil 5 L,Tejgaon Main Warehouse,AVAILABLE,30,bottle
+SUGAR-1KG,Sugar 1 kg,Tejgaon Main Warehouse,RESERVED,5,pack
+SUGAR-1KG,Sugar 1 kg,Tejgaon Main Warehouse,AVAILABLE,25,pack
+MILK-1L,UHT milk 1 L,Tejgaon Main Warehouse,AVAILABLE,40,carton
+VERM-200G,Vermicelli 200 g,Tejgaon Main Warehouse,AVAILABLE,24,pack

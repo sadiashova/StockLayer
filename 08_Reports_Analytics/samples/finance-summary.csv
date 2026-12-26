@@ -1,0 +1,25 @@
+Report,Financial summary
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filters,none
+Note,"""In the period"" follows the dates. ""Today"" is the position now and does not change with the dates."
+Note,"Holding cost is an estimate: 20% of the FIFO stock value per year (our assumption: rent, money and damage), shown per month."
+Note,"Only goods are counted. Salaries, rent and tax are not in this system, so this is gross profit, not net profit."
+
+Section,Item,Amount,Of net sales
+In the period,Sales,38000,
+In the period,Customer returns,0,
+In the period,Net sales,38000,100
+In the period,Cost of goods sold (FIFO),22500,59.21
+In the period,Gross profit (FIFO),15500,40.79
+In the period,Cost of goods sold (WAC),23000,60.53
+In the period,Gross profit (WAC),15000,39.47
+In the period,Net purchases,62480,
+In the period,Paid to suppliers,20000,
+Today,Stock value (FIFO),39980,
+Today,Stock value (WAC),39480,
+Today,Goods in transit (at cost),0,
+Today,Owed to suppliers,42480,
+Today,Credit with suppliers,0,
+Today,Estimated holding cost per month,666.33,

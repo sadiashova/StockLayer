@@ -1,0 +1,53 @@
+
+> @stocklayer/api@0.0.1 test:db:prepare
+> tsx scripts/prepare-test-db.ts
+
+Test database "stocklayer_test" migrated, emptied and seeded.
+
+Running 43 tests using 1 worker
+
+  ok  1 [desktop-chromium] › e2e\auth.spec.ts:5:3 › Phase 2: onboarding and login in the browser › BB-01: register a new organization through the 3-step wizard (3.1s)
+  ok  2 [desktop-chromium] › e2e\auth.spec.ts:40:3 › Phase 2: onboarding and login in the browser › BB-02: a duplicate organization email is rejected with a helpful message (1.1s)
+  ok  3 [desktop-chromium] › e2e\auth.spec.ts:59:3 › Phase 2: onboarding and login in the browser › BB-03: invalid credentials are refused without revealing which part was wrong (1.2s)
+  ok  4 [desktop-chromium] › e2e\auth.spec.ts:67:3 › Phase 2: onboarding and login in the browser › login, see the organization, log out, and protected pages redirect to login (1.6s)
+  ok  5 [desktop-chromium] › e2e\auth.spec.ts:76:3 › Phase 2: onboarding and login in the browser › the session cookie is httpOnly (JavaScript cannot read it) (1.3s)
+  ok  6 [desktop-chromium] › e2e\auth.spec.ts:83:3 › Phase 2: onboarding and login in the browser › the trial reminder shows 3 days or less before the trial ends (1.2s)
+  ok  7 [desktop-chromium] › e2e\auth.spec.ts:88:3 › Phase 2: onboarding and login in the browser › a direct API call with the session cookie but without the CSRF token is refused (1.4s)
+  ok  8 [desktop-chromium] › e2e\dashboard-ui.spec.ts:6:3 › Phase 5: dashboard and shared UI › dashboard shows real platform numbers and live inventory and finance widgets (1.6s)
+  ok  9 [desktop-chromium] › e2e\dashboard-ui.spec.ts:21:3 › Phase 5: dashboard and shared UI › widgets follow permissions: Sales Manager sees inventory widgets but not profit or activity (1.2s)
+  ok 10 [desktop-chromium] › e2e\dashboard-ui.spec.ts:28:3 › Phase 5: dashboard and shared UI › keyboard: sort a table and open/close a dialog without a mouse (1.8s)
+  ok 11 [desktop-chromium] › e2e\dashboard-ui.spec.ts:50:3 › Phase 5: dashboard and shared UI › module pages of teammates are live: Inventory and Procurement open real pages (1.9s)
+  ok 12 [desktop-chromium] › e2e\integration.spec.ts:19:3 › Integration: full chain in the browser › purchase -> stock: receive the rest of a partly received purchase order (2.3s)
+  ok 13 [desktop-chromium] › e2e\integration.spec.ts:41:3 › Integration: full chain in the browser › BB-10 + sale -> profit: FIFO and WAC differ, and a new dispatch shows up in profit (3.1s)
+  ok 14 [desktop-chromium] › e2e\integration.spec.ts:77:3 › Integration: full chain in the browser › BB-06: an order above stock is refused with a clear message unless backorder is allowed (2.0s)
+  ok 15 [desktop-chromium] › e2e\integration.spec.ts:95:3 › Integration: full chain in the browser › transfer: the requester cannot approve; another manager approves; dispatch and receive (3.1s)
+  ok 16 [desktop-chromium] › e2e\inventory-extra.spec.ts:7:3 › Inventory extras › product without a SKU, with a carton unit; stock typed in cartons is saved in pieces (2.8s)
+  ok 17 [desktop-chromium] › e2e\inventory-extra.spec.ts:40:3 › Inventory extras › editing a product keeps its expiry and batch settings (1.4s)
+  ok 18 [desktop-chromium] › e2e\inventory-extra.spec.ts:49:3 › Inventory extras › dispatched goods are shown as in transit, and in the inventory report (3.4s)
+  ok 19 [desktop-chromium] › e2e\inventory-extra.spec.ts:83:3 › Inventory extras › sales and expiry reports work, also on a phone (2.0s)
+  ok 20 [desktop-chromium] › e2e\limits-audit.spec.ts:5:3 › Phase 4: plan limits, subscription and audit log in the browser › BB-09: the Starter plan blocks a 4th user with a clear message (1.6s)
+  ok 21 [desktop-chromium] › e2e\limits-audit.spec.ts:17:3 › Phase 4: plan limits, subscription and audit log in the browser › subscription page shows usage against limits and the plan comparison (1.5s)
+  ok 22 [desktop-chromium] › e2e\limits-audit.spec.ts:27:3 › Phase 4: plan limits, subscription and audit log in the browser › audit log lists the failed attempt and filters by result (1.5s)
+  ok 23 [desktop-chromium] › e2e\phase6.spec.ts:5:3 › Phase 6: admin, approvals, subscription, account in the browser › BB-15: suspending an organization needs a reason and a confirmation; it blocks its users (3.8s)
+  ok 24 [desktop-chromium] › e2e\phase6.spec.ts:41:3 › Phase 6: admin, approvals, subscription, account in the browser › approvals: the requester cannot approve; another approver approves with a note (2.6s)
+  ok 25 [desktop-chromium] › e2e\phase6.spec.ts:64:3 › Phase 6: admin, approvals, subscription, account in the browser › Owner pays for a plan with the clearly labelled demo payment (1.9s)
+  ok 26 [desktop-chromium] › e2e\phase6.spec.ts:78:3 › Phase 6: admin, approvals, subscription, account in the browser › forgot password gives the same answer for any email (770ms)
+  ok 27 [desktop-chromium] › e2e\phase6.spec.ts:87:3 › Phase 6: admin, approvals, subscription, account in the browser › account page shows login history and checks the new password (1.6s)
+  ok 28 [desktop-chromium] › e2e\phase6.spec.ts:99:3 › Phase 6: admin, approvals, subscription, account in the browser › reports page shows user activity (1.3s)
+  ok 29 [desktop-chromium] › e2e\platform-extra.spec.ts:7:3 › Large adjustments and CSV export › a large adjustment waits until another person approves it (2.9s)
+  ok 30 [desktop-chromium] › e2e\platform-extra.spec.ts:34:3 › Large adjustments and CSV export › the valuation report downloads with its time and title (1.7s)
+  ok 31 [desktop-chromium] › e2e\procurement-extra.spec.ts:6:3 › Procurement and finance extras › a payment cannot be more than what is owed; a correct one lowers it (1.9s)
+  ok 32 [desktop-chromium] › e2e\procurement-extra.spec.ts:27:3 › Procurement and finance extras › goods go back to the supplier from a goods receipt (1.8s)
+  ok 33 [desktop-chromium] › e2e\procurement-extra.spec.ts:46:3 › Procurement and finance extras › a limit for one warehouse gives its own suggestion (2.1s)
+  ok 34 [desktop-chromium] › e2e\procurement-extra.spec.ts:65:3 › Procurement and finance extras › every report opens, and fits a phone (5.1s)
+  ok 35 [desktop-chromium] › e2e\users.spec.ts:5:3 › Phase 3: users, roles and settings in the browser › Admin searches, invites and deactivates users with a confirmation dialog (4.0s)
+  ok 36 [desktop-chromium] › e2e\users.spec.ts:50:3 › Phase 3: users, roles and settings in the browser › Sales Manager does not see Users in the menu and the page shows a permission error (1.2s)
+  ok 37 [desktop-chromium] › e2e\users.spec.ts:57:3 › Phase 3: users, roles and settings in the browser › Roles page shows the permission matrix (1.4s)
+  ok 38 [desktop-chromium] › e2e\users.spec.ts:64:3 › Phase 3: users, roles and settings in the browser › Owner changes settings; a Viewer can only read them (2.6s)
+  ok 39 [desktop-chromium] › e2e\users.spec.ts:83:3 › Phase 3: users, roles and settings in the browser › Accept-invite page explains an invalid link (758ms)
+  ok 40 [mobile-chromium] › e2e\dashboard-ui.spec.ts:58:3 › Phase 5: dashboard and shared UI › @mobile dashboard fits the phone screen and the menu opens (1.7s)
+  ok 41 [mobile-chromium] › e2e\integration.spec.ts:127:3 › Integration: full chain in the browser › @mobile procurement and finance pages fit the phone screen (2.1s)
+  ok 42 [mobile-chromium] › e2e\phase6.spec.ts:107:3 › Phase 6: admin, approvals, subscription, account in the browser › @mobile BB-14: approvals, subscription and admin pages fit a phone screen (2.5s)
+  ok 43 [mobile-chromium] › e2e\users.spec.ts:91:3 › Phase 3: users, roles and settings in the browser › @mobile users page has no sideways scrolling and shows cards (1.4s)
+
+  43 passed (2.4m)

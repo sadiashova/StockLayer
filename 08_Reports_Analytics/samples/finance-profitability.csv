@@ -1,0 +1,11 @@
+Report,Profitability by product
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Note,Net sales = dispatched sales - customer returns. Gross profit = net sales - cost of goods sold. Margin uses FIFO cost.
+
+Product,Net sales,COGS (FIFO),Gross profit (FIFO),Margin,COGS (WAC),Gross profit (WAC)
+Miniket rice 25 kg (RICE-25KG),30000,16000,14000,46.67,16500,13500
+Soybean oil 5 L (OIL-5L),8000,6500,1500,18.75,6500,1500
+Total,38000,22500,15500,40.79,23000,15000

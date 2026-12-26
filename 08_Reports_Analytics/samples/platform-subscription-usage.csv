@@ -1,0 +1,11 @@
+Report,Subscription usage
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filters,none
+Note,Plan: Growth (active)
+
+Resource,Used,Limit,Used %
+users,8,10,80
+warehouses,2,5,40
+products,5,1000,1

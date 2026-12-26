@@ -1,6 +1,6 @@
 # Black-box test cases (all members, after integration)
 
-Result source: real runs on 2026-12-25 (API e2e 92/92 passed, browser 28/28 passed; see `evidence/`).
+Result source: real runs on 2026-12-25 and 26, all repeated on **2026-12-27** (API e2e 173/173, browser 43/43; see `evidence/`).
 "API" = `apps/api/test/…e2e-spec.ts`, "Browser" = `apps/web/e2e/…spec.ts`.
 
 ## Brief cases owned by Member 1
@@ -50,3 +50,21 @@ Also covered by the integration suite: BB-04 for inventory and procurement route
 race tests (10 parallel orders for the last unit → exactly 1 succeeds; the same goods receipt sent twice → booked
 once), no self-approval for transfers and counts, returns limited to what was dispatched, and the stock invariant
 (cost layers = AVAILABLE + RESERVED for every product and warehouse).
+
+## Extra cases of the remaining work (2026-12-27)
+
+| ID | Scenario | Expected | Test | Result |
+|---|---|---|---|---|
+| PL-11 | Too many registrations from one address | 429 with the waiting time; other addresses still work | API `platform-extra` "registration: refused above the limit" | Pass |
+| PL-12 | Stock change exactly at 100 units / above it | At once / becomes a request, stock does not change | API `platform-extra` "exactly on the limit is applied at once", "above the unit limit" | Pass |
+| PL-13 | CSV cell that starts with `=` | Stored as text, not as a formula | Unit `csv.spec.ts`; API "has the time, the filters and safe cells" | Pass |
+| IN-01 | Product without a SKU; 8 with the same name at once | Readable SKU; 8 different ones | API `inventory-extra`; browser "product without a SKU" | Pass |
+| IN-02 | Buy in cartons, receive and sell in boxes | Everything stored in pieces | API `inventory-extra` "purchase in cartons" | Pass |
+| IN-03 | Goods sent to another warehouse | Shown as in transit until they arrive | API and browser | Pass |
+| IN-04 | Expired and near-expiry list | The most urgent batch first | API `inventory-extra` "expiry" | Pass |
+| PR-01 | Limit for one warehouse | This warehouse is compared alone; without a rule the product limits count | API `procurement-extra`; browser "a limit for one warehouse" | Pass |
+| PR-02 | Payment above what is owed | Refused, 409 | API; browser "a payment cannot be more than what is owed" | Pass |
+| PR-03 | Two payments at the same time | Together never above what is owed | API "two payments at the same time" | Pass |
+| PR-04 | Send back more than is left, or reserved units | Refused, nothing changes | API "is refused above what is left", "reserved units" | Pass |
+| PR-05 | Send goods back | Stock, cost layer, average cost and debt change together | API "lowers stock, the cost layer"; browser "goods go back" | Pass |
+| PR-06 | Reports without permission, or of another organization | Refused; no foreign data | API "every report downloads as CSV" | Pass |

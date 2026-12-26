@@ -1,63 +1,54 @@
-# Test execution report (all members, after integration)
+# Test execution report (whole application)
 
-Date: 2026-12-26 · Branch: `integration/full-project` (Members 1, 2 and 3 joined) · Environment: Windows 11,
-Node 26.15.1, PostgreSQL (`stocklayer_test`), Chromium via Playwright 1.66.
+Date: 2026-12-27 · Branch: `finish/remaining-work` · Environment: Windows 11, Node 26.15.1, PostgreSQL
+(`stocklayer_test`), Chromium via Playwright 1.66.
 
 ## 1. Execution summary
 
 | Suite | Command | Total | Executed | Passed | Failed | Blocked | Not executed |
 |---|---|---|---|---|---|---|---|
-| Static: typecheck | `npm run typecheck` | 3 workspaces | 3 | 3 (exit 0) | 0 | 0 | 0 |
-| Static: lint | `npm run lint` | 2 workspaces | 2 | 2 (exit 0) | 0 | 0 | 0 |
-| API unit (white box) | `npm test` | 205 | 205 | 205 | 0 | 0 | 0 |
-| API e2e (black + white box) | `npm run test:e2e` | 116 | 116 | 116 | 0 | 0 | 0 |
-| Browser e2e (black box, desktop + phone) | `npm run test:browser` | 33 | 33 | 33 | 0 | 0 | 0 |
-| **Automated total** | | **354** | **354** | **354** | **0** | **0** | **0** |
-| Brief black-box cases BB-01 to BB-15 | see `black-box-cases.md` | 15 | 15 | 15 | 0 | 0 | 0 |
+| Types | `npm run typecheck` | 3 workspaces | 3 | 3 | 0 | 0 | 0 |
+| Code rules | `npm run lint` | 2 workspaces | 2 | 2 | 0 | 0 | 0 |
+| Unit (white box) | `npm test` | 292 | 292 | 292 | 0 | 0 | 0 |
+| API end-to-end (black and white box) | `npm run test:e2e` | 173 | 173 | 173 | 0 | 0 | 0 |
+| Browser (black box, desktop and phone) | `npm run test:browser` | 43 | 43 | 43 | 0 | 0 | 0 |
+| **Automated tests together** | | **508** | **508** | **508** | **0** | **0** | **0** |
+| Brief cases BB-01 to BB-15 | [black-box-cases.md](black-box-cases.md) | 15 | 15 | 15 | 0 | 0 | 0 |
 
-Raw outputs: `evidence/api-tests-2026-12-26.txt` (unit + API e2e), `evidence/browser-e2e-2026-12-26.txt`.
-The coverage run (`npm run test:cov:all`) executes unit and API e2e together: 28 files, 321 tests, all passed
-(its output was read in the terminal and not saved as a file). Earlier Member 1 runs (2026-12-25) are kept in
-the other `evidence/` files.
+Outputs of the real runs: `evidence/api-tests-2026-12-27.txt` (types, rules, unit, API), `evidence/browser-e2e-2026-12-27.txt`,
+`evidence/coverage-2026-12-27.txt`. After the browser run only unit tests and documents were added, no application code.
+The production build (`npm run build`) also finished without an error.
 
-New in this run: `test/integration.e2e-spec.ts` (18 API tests: brief cases BB-04 to BB-13 for inventory and
-procurement, two race tests, the stock invariant) and `e2e/integration.spec.ts` (5 browser tests).
-Tests changed on purpose during the integration are listed in `docs/INTEGRATION_CHANGES.md` section 6.
-
-## 2. Defect summary (details in `bug-board.md`)
+## 2. Defect summary (details in [bug-board.md](bug-board.md))
 
 | Severity | Found | Fixed | Closed | Open |
 |---|---|---|---|---|
 | Critical | 2 | 2 | 2 | 0 |
-| High | 8 | 8 | 8 | 0 |
-| Medium | 9 | 9 | 9 | 0 |
-| Low | 6 | 6 | 6 | 0 |
-| **Total** | **25** | **25** | **25** | **0** |
-
-10 defects from the Member 1 phases (BUG-001 to BUG-010) and 15 found while joining the three members' work
-(I-1 to I-15, both Critical ones are integration defects).
+| High | 10 | 10 | 10 | 0 |
+| Medium | 11 | 11 | 11 | 0 |
+| Low | 7 | 7 | 7 | 0 |
+| **Total** | **30** | **30** | **30** | **0** |
 
 ## 3. Coverage summary
 
-Tool: Vitest 5.1.2 with `@vitest/coverage-v8`. Command (repository root): `npm run test:cov:all`.
+Tool: Vitest 5.1.2 with `@vitest/coverage-v8`. Command: `npm run test:cov:all` (unit and API tests together, 465 tests).
 
-| Measure | Target | Result (all API code, 2026-12-26) | Security logic (2026-12-25 run; not measured separately after the integration) |
-|---|---|---|---|
-| Statements | ≥ 80% | **90.34%** ✔ | **97.84%** ✔ (target 90%) |
-| Branches | ≥ 70% | **74.27%** ✔ | **93.55%** ✔ (target 90%) |
-| Functions | – | 88.99% | 98.65% |
-| Lines | – | 90.81% | 99.68% |
+| Measure | Target of the brief | All API code | Cost and finance engine* | Security logic* |
+|---|---|---|---|---|
+| Statements | 80%; finance and security 90% | **93.09%** | **98.74%** | **97.84%** |
+| Branches | 70% | **79.15%** | 91.04% | 93.19% |
+| Functions | – | 94.07% | 100% | 98.65% |
+| Lines | – | 95.36% | 100% | 99.68% |
 
-Statement coverage by area (2026-12-26): procurement/finance 91%, dashboard 98%, stock 88%, transfers 85%,
-returns 85%, reconciliation 83%, sales 73%, products 71%, warehouses 58%. The overall numbers fell from the
-Member 1 run (94.88% / 80.53%) because the inventory code joined; they still meet the targets.
-"Critical financial logic 90%": the procurement area (FIFO, WAC, GRN, valuation, profit) is at 91% statements.
-The web app has no coverage number: it is tested by the browser tests only.
+\* Engine = `costing.service`, `analysis`, `reorder`, `reorder-rules.service`, `payables.service`. The whole finance and
+purchasing part (8 files, with orders and reports) has 95.35% statements. Security = 16 files: login, sessions, guards,
+tenant layer, role rules, limits, subscription, approvals and audit. The groups are added up from the file table.
+
+The web application has no coverage number; the browser tests check it.
 
 ## 4. Retest and regression
 
-- The full suite (static checks, unit, API e2e, browser) ran at the end of every phase. Results per phase
-  (from `docs/PROGRESS.md`):
+All suites ran again at the end of each step:
 
 | Phase | Unit | API e2e | Browser |
 |---|---|---|---|
@@ -70,30 +61,36 @@ The web app has no coverage number: it is tested by the browser tests only.
 | 7 Testing and QA (white-box additions) | 171/171 | 92/92 | 28/28 (Phase 6 run; no web change in Phase 7) |
 | 8 Documents + deployment config (`TRUST_PROXY` setting and its 12 tests) | 183/183 | 92/92 | 28/28 |
 | Integration (`integration/full-project`, 2026-12-26) | 205/205 | 116/116 | 33/33 |
+| Remaining work A (platform) | 242/242 | 139/139 | 35/35 |
+| Remaining work B (inventory) | 271/271 | 154/154 | 35 old tests in one run; 4 new ones in a second run after a wrong selector in the new test was fixed |
+| Remaining work C (purchasing, finance) | 288/288 | 173/173 | 43/43 |
+| Final run | 292/292 | 173/173 | 43/43 (run of step C) |
 
-- Every fixed defect was retested by the test that found it or a new one, and that test stays in the suite.
-  No test was deleted, skipped or weakened to make a run pass.
+- Every fixed defect was tested again by the test that found it or by a new one, and that test stays.
+- No test was deleted, skipped or made weaker. One old check was changed on purpose: the demo data now has 5 products
+  instead of 4, so `seed.e2e-spec.ts` expects 5.
+- First runs with failures are written in `docs/PROGRESS.md`.
 
-## 5. Known limitations and residual risks
+## 5. Known limitations and remaining risks
 
-1. **Emails**: sent by SMTP only when `SMTP_HOST` is set; otherwise links are printed to the API console. No real
-   email was sent during testing (the mail tests use a fake transport).
-2. **Demo payment** is a simulation; no payment gateway is integrated.
-3. **Subscription lifecycle runs on the next request** of the organization, not on a schedule; an inactive
-   organization can show TRIALING in the admin list after its trial end until someone from it signs in.
-4. **Rate limits cover login (per email and per IP) and reset/verification mails (per account)**, counted in the
-   database. Other endpoints (e.g. registration) have no general request limiter yet; one should be added at the
-   reverse proxy or with `@nestjs/throttler` before production.
-5. **Single database, shared schema**: isolation depends on the shared tenant data layer (tested heavily), not on
-   PostgreSQL row-level security. Raw SQL is limited to row locks with the session organization (D29).
-6. No automated accessibility scanner (axe) and no cross-browser run (Chromium only).
-7. Not built (see `docs/REMAINING_WORK.md`): supplier payments, supplier comparison, RFQ, purchase returns,
-   bins, serial numbers, CSV import, stock aging/dead-stock analysis, units-of-measure conversion rules.
-8. Sales returns and transfers keep the original layer cost; they do not change the weighted average cost.
-9. Warehouse code has the lowest coverage (58% statements); more tests are needed there.
+1. **Emails:** tests use a fake transport. Nobody has recorded a check with a real mail server yet.
+   `[TEAM TO FILL IN: result of npm run mail:test, without the address]`
+2. The payment for the plan is a **demo**. Payments to suppliers are only recorded.
+3. The subscription state changes at the **next request** of the organization, not on a timer.
+4. Request counters are in memory: they restart with the API and count per process.
+5. One shared database: isolation depends on the tenant data layer, not on PostgreSQL row-level security.
+6. Only Chromium was tested. No automatic accessibility scan, no load test, no test with real users.
+7. The Docker files were not built, and the application is not deployed.
+8. Not built: see "Planned" in `02_Requirements/FRS.md`.
+9. A person can split a large stock change into small ones to avoid the approval. Each one is in the audit log.
 
 ## 6. QA recommendation
 
-**Ready with known issues**: all 354 automated tests pass, all 15 brief black-box cases pass, coverage
-targets are met, and no Critical or High defect is open. The known issues above are features not built yet or
-documented simplifications, not open defects. Members 2 and 3 should review the cases for their modules.
+**Ready with known issues.** All 508 automated tests and all 15 cases of the brief pass, the coverage targets are met,
+and no defect is open. The known issues are the points in section 5.
+
+This recommendation was written with the test results by the AI assistant. The sign-off belongs to a person:
+
+| Role | Name | Date | Decision |
+|---|---|---|---|
+| QA Engineer (Member 2) | `[TEAM TO FILL IN]` | `[TEAM TO FILL IN]` | `[TEAM TO FILL IN]` |

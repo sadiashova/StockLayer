@@ -1,11 +1,13 @@
 # Bug tracking board
 
 Workflow: Open → In Progress → Fixed → Ready for QA → Retesting → Closed.
-These are the real defects found while building and testing Phases 1 to 7. Every one is **Closed**, and the test
-that found it (or a test added for it) stays in the regression suite. The board can be copied card by card to
-GitHub Projects.
+These are the real defects found while building and testing. Every one is **Closed**, and the test that found it (or a
+test added for it) stays in the regression suite. The board can be copied card by card to GitHub Projects.
 
-Summary: 10 defects. Critical 0 · High 1 · Medium 3 · Low 6. Open 0.
+Board link: `[TEAM TO FILL IN: link to the GitHub Projects or Trello board]`
+
+Summary: 30 defects. Critical 2 · High 10 · Medium 11 · Low 7. Open 0.
+Platform phases: BUG-001 to BUG-010. Integration: I-1 to I-15. Remaining work: BUG-011 to BUG-015.
 
 | ID | Title | Severity | Priority | Status | Found in | Fixed in commit |
 |---|---|---|---|---|---|---|
@@ -124,3 +126,49 @@ Details and how each was confirmed: `docs/INTEGRATION_CHANGES.md` section 2. All
 | I-13 | Web pages called a missing route and used `pageSize=200` | Medium | Medium | Closed | c604d73, d0079c9 |
 | I-14 | Transfers page missing; procurement/finance placeholders; dashboard sample data | Medium | Medium | Closed | d0079c9 |
 | I-15 | Plan-limit counters for products and warehouses never registered | Medium | Medium | Closed | c604d73 |
+
+## Defects of the remaining work (2026-12-27)
+
+| ID | Title | Severity | Priority | Status | Found in | Fixed in commit |
+|---|---|---|---|---|---|---|
+| BUG-011 | Automated tests could send real emails | **High** | High | Closed | Part A | 674c334 |
+| BUG-012 | Dates in the profit report were days in UTC, not in Dhaka | Medium | High | Closed | Part A | 674c334 |
+| BUG-013 | Editing a product switched off its expiry and batch tracking | **High** | High | Closed | Part B | aa62e8f |
+| BUG-014 | The last part of a decimal quantity could not be received | Medium | Medium | Closed | Part C | 95c2ff5 |
+| BUG-015 | New browser tests depended on the order of the test files | Low | Low | Closed | Part C | 95c2ff5 |
+
+### BUG-011: Automated tests could send real emails
+- **Description**: tests read the same `.env` as the application. With real SMTP values there, tests could reach the real mail server.
+- **Steps**: set `SMTP_HOST` in `.env` → run the API tests (seen in the code; not tried with a real server).
+- **Expected**: tests never send an email. **Actual**: the real transport would be used.
+- **Severity / priority**: High / High. **Owner**: Member 1. **Evidence**: `mailer.service.spec.ts`; decision D81.
+- **Fix**: sending is always off with `NODE_ENV=test`, and the test settings empty `SMTP_HOST`. **Retest**: mail tests pass. **Status**: Closed.
+
+### BUG-012: Dates in the profit report were days in UTC
+- **Description**: "from" and "to" without a time were read as UTC days. A sale between 00:00 and 06:00 in Dhaka fell on the day before.
+- **Steps**: open Valuation & profit → choose one day → compare with a sale made shortly after midnight.
+- **Expected**: whole days in Asia/Dhaka, as in the audit log. **Actual**: days moved by 6 hours.
+- **Severity / priority**: Medium / High (wrong money per day). **Owner**: Member 3. **Evidence**: `docs/PROGRESS.md`, Part A.
+- **Fix**: both ends use Dhaka days. **Retest**: all suites pass. **Status**: Closed.
+
+### BUG-013: Editing a product switched off its expiry and batch tracking
+- **Description**: saving the edit form reset `hasExpiry` and `hasBatch`. Later deliveries could then be received without an expiry date.
+- **Steps**: open a product with expiry tracking → change only the name → save → open it again.
+- **Expected**: the two settings stay. **Actual**: both were off.
+- **Severity / priority**: High / High (the expiry block no longer protects new goods). **Owner**: Member 2.
+- **Evidence**: browser test "editing a product keeps its expiry and batch settings".
+- **Fix**: an edit changes only the fields that were sent. **Retest**: this test passes. **Status**: Closed.
+
+### BUG-014: The last part of a decimal quantity could not be received
+- **Description**: the open quantity was calculated without rounding: 0.3 − 0.1 gives 0.19999… in the computer, so 0.2 was "too much".
+- **Steps**: order 0.3 → receive 0.1 → receive 0.2.
+- **Expected**: the order is complete. **Actual**: refused as over-receipt.
+- **Severity / priority**: Medium / Medium. **Owner**: Member 3. **Evidence**: `grn-planner.spec.ts` "decimals do not block the last part".
+- **Fix**: rounding to 4 decimals, as everywhere else. **Retest**: unit and API tests pass. **Status**: Closed.
+
+### BUG-015: New browser tests depended on the order of the test files
+- **Description**: another test file adds 150 sugar, so sugar was no longer low when the whole suite ran.
+- **Steps**: run `npm run test:browser` (all files) and compare with the single file.
+- **Expected**: the same result. **Actual**: 2 checks failed only in the full run.
+- **Severity / priority**: Low / Low (test, not product). **Owner**: Member 3. **Evidence**: `evidence/browser-e2e-2026-12-27.txt` (run after the fix).
+- **Fix**: the tests use data that no other file changes. **Retest**: 43/43 in the full run. **Status**: Closed.

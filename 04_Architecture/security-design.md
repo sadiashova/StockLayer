@@ -45,6 +45,7 @@ sequenceDiagram
 | Session (R6) | Random 32-byte token in an `httpOnly` cookie; only its SHA-256 hash is stored; 12-hour lifetime; revoked on logout, deactivation, suspension, password reset/change |
 | CSRF (R6) | Double submit: `sl_csrf` cookie must equal the `x-csrf-token` header on every write (constant-time compare) |
 | Login errors (R7) | Same message and status for unknown email and wrong password; dummy hash keeps timing similar |
+| Request limits (D82) | Public endpoints, per IP address: 120 a minute; registration 10 an hour; reset request 10 and one-time links 30 per 15 minutes → 429 |
 | Rate limits (R7) | 5 failures per email and 20 per IP in 15 minutes → 429; 15-minute lock after 5 failures in a row; reset links 3/hour, verification links 5/hour |
 | One-time links | Invite 7 days, reset 1 hour, verification 24 hours; hash stored; used once; a new link cancels older ones |
 | Status checks (R8) | Every request reloads the session with user status, organization status and subscription |

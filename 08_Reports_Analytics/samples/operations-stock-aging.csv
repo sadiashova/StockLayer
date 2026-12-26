@@ -1,0 +1,16 @@
+Report,Stock aging by quantity
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Filter: Show,Quantity
+Note,Age = days since the goods were first received. A transfer or a customer return keeps the first date.
+
+SKU,Product,Warehouse,0-30 days,31-60 days,61-90 days,91-180 days,Over 180 days,On hand,Unit,Value (FIFO)
+RICE-25KG,Miniket rice 25 kg,Tejgaon Main Warehouse,50,0,0,0,0,50,bag,6000
+OIL-5L,Soybean oil 5 L,Mirpur Branch Store,10,0,0,0,0,10,bottle,6500
+OIL-5L,Soybean oil 5 L,Tejgaon Main Warehouse,30,0,0,0,0,30,bottle,19500
+SUGAR-1KG,Sugar 1 kg,Tejgaon Main Warehouse,30,0,0,0,0,30,pack,3300
+MILK-1L,UHT milk 1 L,Tejgaon Main Warehouse,40,0,0,0,0,40,carton,3600
+VERM-200G,Vermicelli 200 g,Tejgaon Main Warehouse,0,0,0,24,0,24,pack,1080
+Total,,,,,,,,,,39980

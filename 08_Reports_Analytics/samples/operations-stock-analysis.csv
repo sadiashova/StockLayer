@@ -1,0 +1,17 @@
+Report,Stock analysis
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Filter: Period,last 90 days
+Note,"Movement: sold / (sold + on hand). Fast from 50%, slow below 20%. Dead = in stock for the whole period without one sale; New = arrived during the period and not sold yet."
+Note,"Days of cover = available / average sold per day. Risk: high up to 7 days, medium up to 14 days or at the minimum level."
+Note,"Overstock = on hand above the maximum level, or above 180 days of sales when there is no maximum. All limits are our assumptions (decision D92)."
+
+SKU,Product,On hand,Unit,Sold (net),Sold per day,Days of cover,Movement,Stockout risk,Overstock,Stock value (FIFO)
+RICE-25KG,Miniket rice 25 kg,50,bag,150,7.5,6.7,Fast,High,0,6000
+SUGAR-1KG,Sugar 1 kg,30,pack,0,0,,New,Medium,0,3300
+OIL-5L,Soybean oil 5 L,40,bottle,10,1.25,32,Normal,Low,0,26000
+MILK-1L,UHT milk 1 L,40,carton,0,0,,New,None,0,3600
+VERM-200G,Vermicelli 200 g,24,pack,0,0,,Dead,None,0,1080
+Total,,,,,,,,,,39980

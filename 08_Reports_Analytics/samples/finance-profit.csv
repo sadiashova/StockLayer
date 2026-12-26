@@ -1,0 +1,11 @@
+Report,"Revenue, COGS and gross profit by product"
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filters,none
+Note,Customer returns are subtracted. Gross profit = revenue - COGS.
+
+SKU,Product,Units sold (net),Revenue,COGS (FIFO),COGS (WAC),Gross profit (FIFO),Gross profit (WAC)
+RICE-25KG,Miniket rice 25 kg,150,30000,16000,16500,14000,13500
+OIL-5L,Soybean oil 5 L,10,8000,6500,6500,1500,1500
+Total,,,38000,22500,23000,15500,15000

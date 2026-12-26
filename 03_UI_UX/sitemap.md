@@ -43,8 +43,8 @@ flowchart TD
 | Menu item | Route | Shown when the user has | Main content |
 |---|---|---|---|
 | Dashboard | `/dashboard` | `dashboard.read` | Stat tiles, getting started, recent activity, widget slots |
-| Inventory | `/inventory` | `inventory.read` | Placeholder until Member 2's module |
-| Procurement & finance | `/procurement` | `procurement.read` or `finance.read` | Placeholder until Member 3's module |
+| Inventory | `/inventory` | `inventory.read` | Products, warehouses, stock, transfers, sales, returns, stock counts, reports |
+| Procurement & finance | `/procurement` | `procurement.read` or `finance.read` | Purchase orders, returns to supplier, suppliers, reorder and limits, supplier payments, valuation and profit, reports |
 | Approvals | `/approvals` | `approvals.request` or `approvals.decide` | Request list, new request, approve/reject |
 | Users | `/users` | `users.read` | User table, invite, role, status, failed logins |
 | Roles & permissions | `/roles` | `roles.read` | Role list and permission matrix |

@@ -1,0 +1,15 @@
+Report,Inventory summary
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:31
+Currency,BDT
+Filter: Warehouse,All
+Note,"Stock columns show the position now. The dates change only ""In"" and ""Out""."
+Note,"On hand = available + reserved. In transit = sent from another warehouse to this one and not received yet; it is not part of on hand."
+
+SKU,Product,Category,Warehouse,Available,Reserved,On hand,Damaged / quarantined,In transit,In,Out,Unit
+RICE-25KG,Miniket rice 25 kg,Grocery,Tejgaon Main Warehouse,50,0,50,0,0,200,150,bag
+OIL-5L,Soybean oil 5 L,Grocery,Mirpur Branch Store,10,0,10,0,0,10,0,bottle
+OIL-5L,Soybean oil 5 L,Grocery,Tejgaon Main Warehouse,30,0,30,0,0,50,20,bottle
+SUGAR-1KG,Sugar 1 kg,Grocery,Tejgaon Main Warehouse,25,5,30,0,0,30,0,pack
+MILK-1L,UHT milk 1 L,Dairy,Tejgaon Main Warehouse,40,0,40,0,0,40,0,carton
+VERM-200G,Vermicelli 200 g,Grocery,Tejgaon Main Warehouse,24,0,24,0,0,24,0,pack

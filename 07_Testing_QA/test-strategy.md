@@ -1,4 +1,4 @@
-# Test strategy and test plan (Member 1: platform, security, shared UI)
+# Test strategy and test plan
 
 ## 1. Goals
 
@@ -7,6 +7,7 @@
 3. Prove the SaaS rules: registration, login, plan limits, trial, read-only, upgrade/downgrade, suspension.
 4. Prove that critical actions are audited, including failed ones.
 5. Show that the shared UI works with a keyboard and on a phone.
+6. Prove that stock, cost and debt stay correct, also when two people act at the same moment.
 
 Security is tested first and most deeply (target: 90% coverage of security logic).
 
@@ -28,7 +29,7 @@ Security is tested first and most deeply (target: 90% coverage of security logic
   malformed id, expired/used links.
 - **Role/tenant matrix**: the same request done as Owner, Admin, Viewer, Sales Manager, Super Admin and as
   another tenant.
-- **Concurrency**: 10 parallel creates against a limit of 2; two Owners demoting each other; two approvers deciding
+- **Concurrency**: 10 orders for the last unit; the same goods receipt twice; two payments at once; 10 parallel creates against a limit of 2; two Owners demoting each other; two approvers deciding
   the same request at once.
 - **Transaction / rollback**: a failed create rolls back but its FAILURE audit row is kept.
 - **Path and exception testing**: every branch of the guards, `scopeArgs`, the lifecycle function and the audit service.
@@ -53,8 +54,12 @@ The full suite (typecheck, lint, unit, API e2e, browser) was run at the end of e
 Every bug fix in [bug-board.md](bug-board.md) has a test that failed before the fix and passes after it, and that test
 stays in the suite.
 
-## 7. Out of scope for Member 1
+## 7. Not tested
 
-Black-box cases BB-05, 06, 07, 08, 10, 11, 12 and the white-box targets FIFO, WAC, reorder, reservation, receiving,
-fulfillment, expiry and financial engine belong to Members 2 and 3. Web UI components are tested through the
-browser tests only (no React unit tests).
+Speed under load, other browsers than Chromium, screen readers, real email delivery, and the Docker setup. Web components
+are tested through the browser tests only.
+
+## 8. Data for parallel runs
+
+API test files run at the same time, each worker in its own schema (`t1` to `t3`) of `stocklayer_test`. The browser tests
+use the schema `browser` and a production build (decision D85).

@@ -316,3 +316,15 @@ Instructions: `docs/Remaining_Work_Prompt.md`. Fetched first: no teammate had ne
 - Real results: typecheck 0, lint 0; unit **288/288** (29 files); API e2e **173/173** (13 files); browser **43/43**.
   Before that, the first full runs had 1 failed API test (the demo now has 5 products, the test expected 4) and wrong
   expectations in the new browser tests (another test file adds 150 sugar). The application code was correct.
+
+### Part D: Submission folders. Done 2026-12-27
+- New: folders 01, 02, 10, `README.md`, most of 05, and 08 with 17 real sample exports. Gaps closed in 03, 04, 06, 07, 09.
+- Every requirement has an ID, a feature and a test; a script checked that the named test files and names exist.
+- Market facts were read on the linked pages; facts that could not be confirmed were left out.
+- Cost engine: more unit tests, because `costing.service.ts` had only 80% coverage (now 100% statements).
+- Final results: typecheck 0, lint 0; unit **292/292** (29 files); API e2e **173/173** (13 files); browser **43/43**;
+  coverage 93.09% statements / 79.15% branches; `npm run build` without errors.
+- Demo data of `stocklayer` extended with the normal seed.
+
+### What comes next
+Only work for people: see `docs/REMAINING_WORK.md`, sections 3 to 5.

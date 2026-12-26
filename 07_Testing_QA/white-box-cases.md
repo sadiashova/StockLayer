@@ -1,6 +1,6 @@
-# White-box test cases (Member 1)
+# White-box test cases (all members)
 
-All results are from the real run on 2026-12-25: `npm run test:cov:all` → **24 files, 263 tests, all passed**.
+WB-1 to WB-5 were first run on 2026-12-25. All cases passed again on 2026-12-27: `npm run test:cov:all` → **42 files, 465 tests**.
 Unit tests live next to the code (`apps/api/src/**/*.spec.ts`); integration tests in `apps/api/test/`.
 
 ## WB-1 Tenant middleware (brief: "missing, invalid or mismatched tenant context is rejected")
@@ -74,7 +74,36 @@ Code: `core/audit/audit.service.ts`.
 | WB-5.4 | Environment validation refuses a missing DATABASE_URL, the placeholder password, a short or placeholder SESSION_SECRET, an invalid port, and an unsafe `TRUST_PROXY` (`true`, `*`, bad IP/CIDR; added in Phase 8) | `env.validation.spec.ts` | Pass |
 | WB-5.5 | Error filter hides internal details (Prisma not-found → 404, unique → 409 without DB details; unexpected errors → general message) | `all-exceptions.filter.spec.ts` | Pass |
 
-## Coverage (tool: Vitest 5.1.2 + @vitest/coverage-v8; command `npm run test:cov:all`)
+## WB-6 Inventory and sales (Member 2's targets in the brief)
+
+Unit tests use a small in-memory database; the same rules run on PostgreSQL in the API tests.
+
+| ID | Target | Paths tested | Test | Result |
+|---|---|---|---|---|
+| WB-6.1 | Stock reservation | Reserve, refuse, backorder, cancel twice, 10 at once | `sales.service.spec.ts`; `integration.e2e-spec.ts` race test | Pass |
+| WB-6.2 | Order fulfillment | Full, partial, backordered units not sendable; revenue and both costs | `sales.service.spec.ts` | Pass |
+| WB-6.3 | Expiry engine | No date, exact moment, last day of the window, expired after the reservation, write-off | `expiry.spec.ts`, `sales.service.spec.ts` | Pass |
+| WB-6.4 | Rollback | The second line fails → no order, no reservation, no used number | `sales.service.spec.ts`; `inventory-extra.e2e-spec.ts` | Pass |
+| WB-6.5 | SKU and units | Fallbacks, next number, rounding, unknown unit | `sku.spec.ts`, `units.spec.ts` | Pass |
+| WB-6.6 | Warehouses | Used code; close with stock or goods on the way | `warehouses.service.spec.ts` | Pass |
+
+## WB-7 Purchasing, finance and intelligence (Member 3's targets in the brief)
+
+| ID | Target | Paths tested | Test | Result |
+|---|---|---|---|---|
+| WB-7.1 | FIFO engine | Brief example, unsorted layers, partly used layer, empty layer, issue of 0, shortage | `costing.spec.ts` | Pass |
+| WB-7.2 | WAC engine | Brief example (110), first receipt, rounding, no units, reverse after a purchase return | `costing.spec.ts`, `analysis.spec.ts` | Pass |
+| WB-7.3 | Reorder engine | Minimum and maximum, open orders, in transit, rule per warehouse, fallback | `costing.spec.ts`, `procurement-extra.e2e-spec.ts` | Pass |
+| WB-7.4 | Purchase receiving | Partial, complete, too much, zero, unknown product, decimals, order status | `grn-planner.spec.ts` | Pass |
+| WB-7.5 | Financial engine | COGS, valuation, profit, payables, statement; reports agree with each other | `integration.e2e-spec.ts`, `procurement-extra.e2e-spec.ts` | Pass |
+| WB-7.6 | Stock analysis | Every limit just below, on and above the edge | `analysis.spec.ts` | Pass |
+
+## Coverage
+
+The current numbers are in [execution-report.md](execution-report.md), section 3. The table below is the run of the platform
+part on 2026-12-25 and is kept for comparison.
+
+### Platform part, 2026-12-25 (tool: Vitest 5.1.2 + @vitest/coverage-v8; command `npm run test:cov:all`)
 
 | Measure | Target | All API code | Security logic group* |
 |---|---|---|---|

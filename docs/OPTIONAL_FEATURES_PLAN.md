@@ -109,10 +109,11 @@ CSV export exists for every report (decision D84). PDF is not built.
 
 ## 12. Supplier comparison
 
-- Input exists already: price per receipt, order and receipt dates, quantity sent back.
+- Input exists already: price per receipt, `PurchaseOrder.expectedAt` and receipt dates, quantity sent back. The supplier
+  report shows received %, on time % and sent back % today; the score and the price comparison are missing.
 - Score per supplier and product: price 50% (lowest price / own price), delivery 30% (orders received by the expected
   date / all orders), quality 20% (1 − returned units / received units). The weights are an assumption.
-- Needs: `PurchaseOrder.expectedDate`. With fewer than 3 receipts show "not enough data" instead of a score.
+- With fewer than 3 receipts show "not enough data" instead of a score.
 - API: `GET /procurement/suppliers/compare?productId=` (`procurement.read`); web: a table with every part of the score.
 - Tests: weights, missing dates, one supplier only, no division by zero.
 

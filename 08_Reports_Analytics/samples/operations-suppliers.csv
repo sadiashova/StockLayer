@@ -1,0 +1,13 @@
+Report,Supplier report
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Note,Orders issued in the period (drafts and cancelled orders are left out). Received % = units received / units ordered. Sent back % = units sent back / units received.
+Note,On time % = receipts on or before the expected day / receipts of orders that have an expected day.
+Note,"Paid and owed are for the whole history, not only the period. A negative amount is a credit with the supplier."
+
+Supplier,Status,Orders,Ordered value,Received,On time,Sent back,Paid (all time),Owed now
+Bengal Rice Mills,Active,4,58880,100,,0,20000,38880
+Fresh Dairy Ltd,Active,1,5400,66.67,,0,0,3600
+Total,,,64280,,,,20000,42480

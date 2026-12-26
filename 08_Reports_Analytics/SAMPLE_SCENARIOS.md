@@ -36,3 +36,7 @@
 ## 4. Production Note (DB & Precision)
 - Draft unit tests use JS `number` for fast logic verification.
 - Real persistence must use PostgreSQL `Decimal` / Prisma `Decimal` and explicit rounding rules to prevent floating-point drift.
+
+> Note (27 December 2026): in the application "available" already excludes reserved units, and goods in transit count as
+> coming. So the formula there is `max(0, maximum − (available + in transit + open purchase orders))` (decision D91). The table in
+> section 3 starts from a stock number that still includes the reserved units; the result is the same.

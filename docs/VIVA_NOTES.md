@@ -500,3 +500,21 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 8. **Holding cost কীভাবে?** FIFO stock value-র 20% প্রতি বছর, এটাও assumption।
 9. **PO-র বেশি মাল এলে?** GRN planner error দেয়, পুরো receipt বাতিল হয়।
 10. **Reserved stock দুইবার বাদ যায় না কীভাবে নিশ্চিত?** AVAILABLE আর RESERVED আলাদা balance। Formula শুধু AVAILABLE নেয়।
+
+## Remaining work, Part D: submission folder (সবাই পড়বে)
+
+### কী বানানো হলো
+- 01 (market research, BRD, PRD, persona, roadmap), 02 (SRS, FRS, user story, use case), 05 (plan, Gantt, risk, change log), 08 (আসল CSV report), 10 (slide outline, demo script)। 03, 04, 06, 07, 09-এর ফাঁকগুলোও ভরা হয়েছে।
+- যা শুধু আমরা জানি, সেখানে `[TEAM TO FILL IN]` লেখা আছে।
+
+### কে কোনটা বলবে
+- **Member 1:** 03, 04, 06, 09। **Member 2:** 02, 07। **Member 3:** 01, 05, 08, 10।
+
+### Viva questions
+1. **Requirement থেকে test কীভাবে খুঁজে পান?** `02_Requirements/FRS.md`-তে প্রতিটা ID-র পাশে page আর test-এর নাম আছে।
+2. **BRD, PRD, SRS, FRS-এর পার্থক্য?** BRD = business কেন চায়। PRD = product-এ কী থাকবে, কোনটা আগে। SRS = পুরো system আর quality। FRS = প্রতিটা function আলাদা করে।
+3. **Persona কি আসল মানুষ?** না, assumption। আমরা interview করিনি, সেটা document-এ লেখা আছে।
+4. **Market-এর সংখ্যা কোথা থেকে?** Economic Census 2024, UNB আর Financial Express-এর খবর থেকে। 40.19% শুধু পাইকারি আর খুচরা, 41.82%-এ গাড়ি মেরামতও আছে।
+5. **Coverage 93% মানে কি bug নেই?** না। Code চলেছে, এটুকুই বোঝায়। তাই race test, rollback test আর browser test-ও আছে।
+6. **সবচেয়ে বড় bug কোনটা ছিল?** I-11: procurement organization id নিত request body থেকে, মানে access rule ঠিক করলেই অন্যের data-তে ঢোকার পথ খুলে যেত। এখন শুধু login session থেকে নেয়।
+7. **AI কী করেছে, আপনারা কী করেছেন?** `09_AI_Usage`-এ AI-এর কাজ লেখা আছে। নিজের অংশ নিজে লিখবেন, সত্যি যা করেছেন তাই।

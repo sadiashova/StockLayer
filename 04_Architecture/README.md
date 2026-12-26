@@ -1,4 +1,4 @@
-# 04_Architecture (platform, security, shared layers: Member 1)
+# 04_Architecture
 
 | File | Contents |
 |---|---|

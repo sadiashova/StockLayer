@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   calculateFifoIssue,
   calculateWacAfterReceipt,
   calculateSuggestedReorder,
+  CostingService,
   type CostLayerInput,
 } from './costing.service.js';
 
@@ -81,5 +82,56 @@ describe('Costing & Reorder Engine', () => {
     });
 
     expect(reorderQty).toBe(0);
+  });
+});
+
+describe('Costing engine: edges', () => {
+  const layer = (id: string, day: number, remainingQty: number, unitCost: number): CostLayerInput => ({
+    id, remainingQty, unitCost, receivedAt: new Date(Date.UTC(2026, 0, day)),
+  });
+
+  it('uses the oldest layer first, also when the list is not sorted, and leaves newer layers whole', () => {
+    const layers = [layer('new', 9, 50, 130), layer('old', 1, 10, 100), layer('middle', 5, 20, 120)];
+    const result = calculateFifoIssue(layers, 15);
+    expect(result.consumedLayers).toEqual([
+      { layerId: 'old', usedQty: 10, unitCost: 100 },
+      { layerId: 'middle', usedQty: 5, unitCost: 120 },
+    ]);
+    expect(result.remainingLayers).toEqual([
+      { layerId: 'middle', remainingQty: 15, unitCost: 120 },
+      { layerId: 'new', remainingQty: 50, unitCost: 130 },
+    ]);
+    expect(result).toMatchObject({ totalCogs: 1600, shortageQty: 0 });
+    expect(layers.map((l) => l.id)).toEqual(['new', 'old', 'middle']); // the input is not changed
+  });
+
+  it('skips an empty layer, and an issue of 0 costs nothing', () => {
+    expect(calculateFifoIssue([layer('empty', 1, 0, 100), layer('full', 2, 5, 110)], 2)).toMatchObject({
+      totalCogs: 220,
+      consumedLayers: [{ layerId: 'full', usedQty: 2, unitCost: 110 }],
+    });
+    expect(calculateFifoIssue([layer('a', 1, 5, 100)], 0)).toMatchObject({ totalCogs: 0, consumedLayers: [], shortageQty: 0 });
+  });
+
+  it('average cost: first receipt, rounding to 4 decimals, and no units at all', () => {
+    expect(calculateWacAfterReceipt(0, 0, 10, 75)).toEqual({ newQty: 10, newAvgCost: 75 });
+    expect(calculateWacAfterReceipt(1, 1, 2, 2).newAvgCost).toBe(1.6667);
+    expect(calculateWacAfterReceipt(0, 50, 0, 0)).toEqual({ newQty: 0, newAvgCost: 0 });
+  });
+
+  it('the service gives the same results and reads only open layers, oldest first', async () => {
+    const receivedAt = new Date(Date.UTC(2026, 0, 1));
+    const findMany = vi.fn().mockResolvedValue([{ id: 'l1', remainingQty: '4.5', unitCost: '100', receivedAt }]);
+    const db = { costLayer: { findMany } };
+    const service = new CostingService({ db } as never);
+    const layers = await service.fetchFifoLayers('p1', 'w1');
+    expect(layers).toEqual([{ id: 'l1', remainingQty: 4.5, unitCost: 100, receivedAt }]);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { productId: 'p1', warehouseId: 'w1', remainingQty: { gt: 0 } },
+      orderBy: { receivedAt: 'asc' },
+    }));
+    expect(service.calculateFifoIssue(layers, 5)).toMatchObject({ totalCogs: 450, shortageQty: 0.5 });
+    expect(service.calculateWacAfterReceipt(100, 100, 100, 120).newAvgCost).toBe(110);
+    expect(service.calculateSuggestedReorder({ maxStock: 100, availableStock: 30 })).toBe(70);
   });
 });

@@ -4,9 +4,9 @@ StockLayer is a multi-tenant SaaS inventory platform (the brief calls it "StockP
 Source code is in the repository root: `apps/api` (NestJS API), `apps/web` (Next.js web app),
 `packages/shared` (shared permissions, plans, schemas and types).
 
-**Deployment link**: not deployed yet. Follow [DEPLOYMENT.md](DEPLOYMENT.md), then put the URL here.
+**Deployment link**: `[TEAM TO FILL IN: URL]`. Not deployed yet; follow [DEPLOYMENT.md](DEPLOYMENT.md).
 
-## 1. What is built (all three members, joined on `integration/full-project`)
+## 1. What is built (all three members, branch `finish/remaining-work`)
 
 | Area | Status |
 |---|---|
@@ -18,10 +18,13 @@ Source code is in the repository root: `apps/api` (NestJS API), `apps/web` (Next
 | Password reset, email verification, change password, account activity | Built (emails sent by SMTP when set, else printed to the API console) |
 | Approvals workflow (no self-approval), user activity and subscription usage reports | Built |
 | Dashboard with live inventory, procurement and finance widgets, shared UI kit, light/dark theme, phone layout | Built |
-| Branding, custom roles, widget customisation, CSV/PDF export | Only planned (`docs/OPTIONAL_FEATURES_PLAN.md`) |
+| Request limits on public endpoints, approval of large stock changes, CSV export of every report | Built |
+| Branding, custom roles, widget customisation, PDF export | Only planned (`docs/OPTIONAL_FEATURES_PLAN.md`) |
 | Products, warehouses, stock ledger, adjustments, sales orders (reserve, backorder, fulfil), transfers, returns, stock counts (Member 2) | Built |
+| Automatic SKU, units (carton, box), goods in transit, inventory, sales and expiry reports (Member 2) | Built |
 | Suppliers, purchase orders, goods receipt (partial, batch/expiry), WAC and FIFO costing, valuation, profit, reorder suggestions (Member 3) | Built |
-| Supplier payments, supplier comparison, RFQ, bins, serial numbers, CSV import | Not built (owner-only, see `docs/REMAINING_WORK.md`) |
+| Limits per warehouse, supplier payments, purchase returns, stock analysis, purchasing and finance reports (Member 3) | Built |
+| Supplier score, requisition and RFQ, bins, picking/packing, serial numbers, barcode/QR, images, variants, CSV import, demand forecast | Only planned (`docs/OPTIONAL_FEATURES_PLAN.md`) |
 
 ## 2. Requirements
 
@@ -71,9 +74,9 @@ Password for every demo account: **`Demo@StockLayer1`** (public demo password, `
 | Rajshahi Mini Mart (Starter, 3 of 3 users) | `owner@rajshahimart.test`, `admin@rajshahimart.test`, `sales@rajshahimart.test` | Owner, Admin, Sales Manager |
 
 Dhaka Traders also has demo stock (from `seedInventoryDemo`): warehouses **TEJ** (Tejgaon) and **MIR** (Mirpur);
-products RICE-25KG, OIL-5L, SUGAR-1KG, MILK-1L (batch + expiry); two suppliers; four purchase orders (the milk
-order is partly received); rice bought 100 @ 100 and 100 @ 120 then 150 sold @ 200 (FIFO COGS 16,000, WAC COGS
-16,500); one received and one pending transfer; one pending stock count. The seed skips this part if warehouse TEJ exists.
+products RICE-25KG, OIL-5L (1 carton = 4 bottles), SUGAR-1KG, MILK-1L (batch + expiry), VERM-200G (old, never sold); two
+suppliers; five purchase orders (the milk order is partly received); a limit for oil in Mirpur; a payment of 20,000; rice bought 100 @ 100 and 100 @ 120 then 150 sold @ 200 (FIFO COGS 16,000, WAC COGS
+16,500); one received and one pending transfer; one pending stock count. Running the seed again never adds anything twice.
 
 Good demo paths: plan limit (BB-09) → log in as `admin@rajshahimart.test` and add a user; trial reminder →
 `owner@ctgwholesale.test`; tenant isolation and suspension → `superadmin@stocklayer.test`.
@@ -89,6 +92,7 @@ Good demo paths: plan limit (BB-09) → log in as `admin@rajshahimart.test` and 
 | `npm run test:e2e` | API end-to-end tests on `stocklayer_test` (wipes only that database) |
 | `npm run test:browser` | Playwright browser tests (own servers on ports 4100/3100, `stocklayer_test`) |
 | `npm run test:cov:all` | Coverage of unit + API e2e tests (report in `apps/api/coverage/`) |
+| `npm run mail:test -- you@example.com` | Sends **one real test email** with your SMTP settings |
 | `npm run db:migrate` | Create/apply a migration in development (`prisma migrate dev`) |
 | `npm run db:deploy` | Apply existing migrations (production style) |
 | `npm run db:seed` | Add demo data if missing |

@@ -1,0 +1,113 @@
+
+> typecheck
+> npm run build:shared && npm run typecheck --workspaces --if-present
+
+
+> build:shared
+> npm run build -w @stocklayer/shared
+
+
+> @stocklayer/shared@0.0.1 build
+> tsc -p tsconfig.json
+
+
+> @stocklayer/shared@0.0.1 typecheck
+> tsc -p tsconfig.json --noEmit
+
+
+> @stocklayer/api@0.0.1 typecheck
+> tsc --noEmit -p tsconfig.json
+
+
+> @stocklayer/web@0.1.0 typecheck
+> next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+typecheck EXIT=0
+
+> lint
+> npm run lint --workspaces --if-present
+
+
+> @stocklayer/api@0.0.1 lint
+> oxlint --type-aware src/ test/
+
+
+> @stocklayer/web@0.1.0 lint
+> eslint
+
+lint EXIT=0
+
+> test
+> npm run build:shared && npm run test -w @stocklayer/api
+
+
+> build:shared
+> npm run build -w @stocklayer/shared
+
+
+> @stocklayer/shared@0.0.1 build
+> tsc -p tsconfig.json
+
+
+> @stocklayer/api@0.0.1 test
+> vitest run
+
+
+ RUN  v5.1.2 C:/Projects/StockLayer/apps/api
+
+[Nest] 17780  - 12/27/2026, 3:48:33 AM   ERROR [Audit] Could not write audit log for "x": db down
+[Nest] 7648  - 12/27/2026, 3:48:33 AM   ERROR [AccessGuard] Route FakeController.fakeHandler has no access rule; request denied.
+
+ Test Files  29 passed (29)
+      Tests  292 passed (292)
+   Start at  03:48:29
+   Duration  11.05s (import 91%, tests 3%, transform 3%, worker 3%)
+
+    Isolate  29 workers spawned · ~611ms startup each (spawn + environment, per file)
+             at least ~1.92s faster with isolate: false — reuses workers across files instead of one per file
+
+EXIT=0
+
+> test:e2e
+> npm run build:shared && npm run test:e2e -w @stocklayer/api
+
+
+> build:shared
+> npm run build -w @stocklayer/shared
+
+
+> @stocklayer/shared@0.0.1 build
+> tsc -p tsconfig.json
+
+
+> @stocklayer/api@0.0.1 test:e2e
+> vitest run --config ./vitest.config.e2e.ts
+
+
+ RUN  v5.1.2 C:/Projects/StockLayer/apps/api
+
+[Nest] 20500  - 12/27/2026, 3:49:29 AM   ERROR [Audit] Could not write audit log for "admin.organization.reactivate": 
+Invalid `this.prisma.auditLog.create()` invocation in
+C:/Projects/StockLayer/apps/api/src/core/audit/audit.service.ts:39:34
+
+  36 const store = RequestContext.store();
+  37 const auth = store?.auth;
+  38 try {
+→ 39   await this.prisma.auditLog.create(
+Foreign key constraint violated on the constraint: `AuditLog_organizationId_fkey`
+[Nest] 19744  - 12/27/2026, 3:49:47 AM   ERROR [Mail] Could not send "Verify your StockLayer email address" to m***@org.test: SMTP server down
+[Nest] 19744  - 12/27/2026, 3:49:47 AM   ERROR [Mail] Could not send "Reset your StockLayer password" to o***@dhakatraders.test: SMTP server down
+[Nest] 19744  - 12/27/2026, 3:49:48 AM   ERROR [Mail] Could not send "You are invited to Dhaka Traders Ltd on StockLayer" to i***@dhakatraders.test: SMTP server down
+
+ Test Files  13 passed (13)
+      Tests  173 passed (173)
+   Start at  03:48:47
+   Duration  64.33s (tests 63%, import 34%, transform 2%)
+
+     Import  146 modules were evaluated 1490 times · 43.31s total, 34% of tracked time
+             ~10.47s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+
+EXIT=0
