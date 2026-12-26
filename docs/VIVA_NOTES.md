@@ -435,3 +435,34 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 4. **দুইজন একসাথে approve করলে?** Update-টা শুধু status PENDING থাকলে চলে। একজন জেতে, অন্যজন 409 পায়। Test-এ stock একবারই বদলেছে।
 5. **Limiter-এর দুর্বলতা কী?** Counter memory-তে, তাই API restart হলে শূন্য হয়, আর একাধিক server হলে Redis লাগবে।
 6. **Limit ভেঙে দুবারে 90 করে দিলে?** এটা আটকায় না। প্রতিটা change audit log-এ থাকে, আর এটা `DECISIONS.md`-তে known limit হিসেবে লেখা।
+
+---
+
+## Remaining work, Part B (Member 2): SKU, unit, in transit, report, unit test
+
+### কী বানানো হলো
+- **Auto SKU:** SKU ঘর খালি রাখলে `GRO-MIN-0001`-এর মতো SKU নিজে তৈরি হয়। চাইলে নিজে লেখা যায়।
+- **Unit:** carton, box, piece। যেমন 1 carton = 24 pcs। Database-এ সব সময় ছোট unit (base unit) থাকে।
+- **In transit:** এক warehouse থেকে বের হয়েছে কিন্তু অন্যটায় পৌঁছায়নি, এমন মাল আলাদা করে দেখা যায়।
+- **Report:** inventory summary, sales, expiry। Date আর warehouse filter আছে, CSV নামানো যায়।
+- **Product খোঁজা:** form-এ নাম বা SKU লিখে product খোঁজা যায়।
+
+### কীভাবে কাজ করে
+1. SKU = category-র 3 অক্ষর + নামের 3 অক্ষর + পরের নম্বর। Transaction আগে organization row lock করে, তাই দুজন একসাথে product বানালেও নম্বর আলাদা হয়।
+2. কেউ "2 carton" লিখলে server 2 × 24 = 48 করে, তারপর order বা stock-এ 48 pcs save করে। দাম সব সময় প্রতি pcs।
+3. In transit = পাঠানো − পৌঁছানো। এটা আলাদা করে save করি না, transfer line থেকে হিসাব করি।
+4. Expiry report পুরোনো batch আগে দেখায়। 30 দিনের মধ্যে শেষ হলে "Near expiry"।
+
+### গুরুত্বপূর্ণ file
+- `apps/api/src/modules/inventory/products/sku.ts`, `products/units.ts`, `stock/expiry.ts`, `reports/inventory-reports.service.ts`
+- `packages/shared/src/units.ts`, `apps/web/src/components/product-select.tsx`, `components/report-view.tsx`
+- Test: `sales/sales.service.spec.ts`, `warehouses/warehouses.service.spec.ts`, `apps/api/test/inventory-extra.e2e-spec.ts`
+
+### Viva questions
+1. **একই সময়ে 8টা product বানালে SKU এক হয়ে যাবে না?** না। Organization row lock থাকায় একটার পর একটা চলে। Test-এ 8টা আলাদা SKU এসেছে।
+2. **Stock কেন base unit-এ রাখেন?** কেউ carton-এ কেনে, কেউ pcs-এ বেচে। এক unit-এ রাখলে যোগ-বিয়োগে ভুল হয় না।
+3. **Carton-এর size 24 থেকে 30 করলে পুরোনো order বদলাবে?** না, পুরোনো order আগেই pcs-এ save হয়েছে।
+4. **Base unit পরে বদলানো যায় না কেন?** Stock-এ 10 pcs থাকলে নাম বদলে "10 carton" হয়ে যেত। তাই প্রথম movement-এর পর 409 আসে।
+5. **Reserve আর dispatch-এর পার্থক্য কী?** Reserve করলে AVAILABLE থেকে RESERVED-এ যায়, cost layer বদলায় না। Dispatch করলে stock বের হয় আর পুরোনো layer থেকে cost কাটে (FIFO)।
+6. **Transaction rollback কীভাবে test করেছেন?** দুই line-এর order, দ্বিতীয় line-এ stock কম। পুরো order বাতিল হয়, প্রথম line-এর reservation-ও থাকে না। Unit test-এ আর আসল PostgreSQL-এ দুইভাবেই দেখা হয়েছে।
+7. **In-transit মাল কার stock?** কোনো warehouse-এর on hand-এ ধরা হয় না, আলাদা দেখানো হয়।

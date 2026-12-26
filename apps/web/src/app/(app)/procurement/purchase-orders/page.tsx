@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { BaseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, PageHeader } from "@/components/ui/card";
@@ -36,7 +37,7 @@ type PoDetail = Omit<PoRow, "items"> & {
     orderedQty: string;
     receivedQty: string;
     unitCost: string;
-    product: { id: string; sku: string; name: string; unitLabel: string; hasExpiry: boolean; hasBatch: boolean };
+    product: { id: string; sku: string; name: string; unitLabel: string; units: PickedProduct["units"]; hasExpiry: boolean; hasBatch: boolean };
   }[];
   grns: { id: string; grnNumber: string; receivedAt: string; costLayers: { productId: string; receivedQty: string; unitCost: string }[] }[];
 };
@@ -189,6 +190,9 @@ function PurchaseOrdersContent() {
   );
 }
 
+type PoLine = { productId: string; qty: string; unit: string; unitCost: string; product: PickedProduct | null };
+const emptyLine: PoLine = { productId: "", qty: "", unit: "", unitCost: "", product: null };
+
 function CreatePoDialog({
   initial,
   onClose,
@@ -200,16 +204,14 @@ function CreatePoDialog({
 }) {
   const suppliers = useApi<{ items: { id: string; name: string; isActive: boolean }[] }>("/procurement/suppliers");
   const warehouses = useApi<{ id: string; name: string; code: string }[]>("/inventory/warehouses");
-  const products = useApi<{ items: { id: string; sku: string; name: string; avgCostPerUnit: string }[] }>("/inventory/products", { pageSize: 200, status: "ACTIVE" });
   const [supplierId, setSupplierId] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [expectedAt, setExpectedAt] = useState("");
   const [note, setNote] = useState("");
-  const [items, setItems] = useState([{ productId: initial.productId, qty: initial.qty, unitCost: "" }]);
+  const [items, setItems] = useState<PoLine[]>([{ ...emptyLine, productId: initial.productId, qty: initial.qty }]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const productOptions = (products.data?.items ?? []).map((p) => ({ value: p.id, label: `${p.sku} — ${p.name}` }));
   const set = (i: number, patch: Partial<(typeof items)[number]>) => setItems((p) => p.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   async function submit(e: React.FormEvent) {
@@ -227,7 +229,7 @@ function CreatePoDialog({
           warehouseId,
           expectedAt: expectedAt || undefined,
           note: note || undefined,
-          items: lines.map((l) => ({ productId: l.productId, orderedQty: Number(l.qty), unitCost: Number(l.unitCost) })),
+          items: lines.map((l) => ({ productId: l.productId, orderedQty: Number(l.qty), unit: l.unit || undefined, unitCost: Number(l.unitCost) })),
         },
       });
       onSaved(po);
@@ -266,27 +268,26 @@ function CreatePoDialog({
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-1 text-sm font-medium">Products</legend>
           {items.map((item, i) => (
-            <div key={i} className="grid gap-2 rounded-lg border border-border p-3 sm:grid-cols-[1fr_6rem_7rem_auto] sm:items-end">
-              <SelectField
-                label="Product"
+            <div key={i} className="flex flex-col gap-2 rounded-lg border border-border p-3">
+              <ProductSelect
                 value={item.productId}
-                onChange={(e) => {
-                  const avg = products.data?.items.find((p) => p.id === e.target.value)?.avgCostPerUnit;
-                  set(i, { productId: e.target.value, unitCost: item.unitCost || (avg && Number(avg) > 0 ? String(Number(avg)) : "") });
+                onChange={(productId, product) => {
+                  const avg = Number(product?.avgCostPerUnit ?? 0);
+                  set(i, { productId, product, unit: "", unitCost: item.unitCost || (avg > 0 ? String(avg) : "") });
                 }}
-                placeholder={products.loading ? "Loading…" : "Select product"}
-                options={productOptions}
               />
-              <TextField label="Quantity" type="number" min="0" inputMode="decimal" value={item.qty} onChange={(e) => set(i, { qty: e.target.value })} />
-              <TextField label="Unit cost (৳)" type="number" min="0" inputMode="decimal" value={item.unitCost} onChange={(e) => set(i, { unitCost: e.target.value })} />
-              {items.length > 1 ? (
-                <Button variant="ghost" size="sm" aria-label={`Remove line ${i + 1}`} onClick={() => setItems((p) => p.filter((_, j) => j !== i))}>✕</Button>
-              ) : (
-                <span />
-              )}
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="w-28"><TextField label="Quantity" type="number" min="0" step="any" inputMode="decimal" value={item.qty} onChange={(e) => set(i, { qty: e.target.value })} /></div>
+                <UnitSelect product={item.product} value={item.unit} onChange={(unit) => set(i, { unit })} />
+                <div className="w-36"><TextField label={item.unit ? `Unit cost (৳ / ${item.product?.unitLabel})` : "Unit cost (৳)"} type="number" min="0" step="any" inputMode="decimal" value={item.unitCost} onChange={(e) => set(i, { unitCost: e.target.value })} /></div>
+                {items.length > 1 && (
+                  <Button variant="ghost" size="sm" aria-label={`Remove line ${i + 1}`} onClick={() => setItems((p) => p.filter((_, j) => j !== i))}>✕</Button>
+                )}
+              </div>
+              <BaseQuantity product={item.product} unit={item.unit} quantity={item.qty} />
             </div>
           ))}
-          <Button variant="secondary" size="sm" onClick={() => setItems((p) => [...p, { productId: "", qty: "", unitCost: "" }])}>+ Add product</Button>
+          <Button variant="secondary" size="sm" onClick={() => setItems((p) => [...p, emptyLine])}>+ Add product</Button>
         </fieldset>
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="Expected delivery (optional)" type="date" value={expectedAt} onChange={(e) => setExpectedAt(e.target.value)} />
@@ -304,7 +305,7 @@ function CreatePoDialog({
 function ReceiveDialog({ po, onClose, onSaved }: { po: PoDetail; onClose: () => void; onSaved: (message: string) => void }) {
   const open = po.items.filter((i) => Number(i.orderedQty) > Number(i.receivedQty));
   const [lines, setLines] = useState(
-    Object.fromEntries(open.map((i) => [i.id, { qty: String(Number(i.orderedQty) - Number(i.receivedQty)), unitCost: "", batch: "", expiresAt: "" }])),
+    Object.fromEntries(open.map((i) => [i.id, { qty: String(Number(i.orderedQty) - Number(i.receivedQty)), unit: "", unitCost: "", batch: "", expiresAt: "" }])),
   );
   const [grnNumber, setGrnNumber] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -328,6 +329,7 @@ function ReceiveDialog({ po, onClose, onSaved }: { po: PoDetail; onClose: () => 
             return {
               productId: i.product.id,
               receiveNowQty: Number(l.qty),
+              unit: l.unit || undefined,
               unitCost: l.unitCost === "" ? undefined : Number(l.unitCost),
               batchNumber: l.batch || undefined,
               expiresAt: l.expiresAt || undefined,
@@ -362,7 +364,9 @@ function ReceiveDialog({ po, onClose, onSaved }: { po: PoDetail; onClose: () => 
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 <TextField label="Arrived now" type="number" min="0" inputMode="decimal" value={l.qty} onChange={(e) => set(i.id, { qty: e.target.value })} />
-                <TextField label="Actual unit cost (optional)" type="number" min="0" inputMode="decimal" value={l.unitCost} onChange={(e) => set(i.id, { unitCost: e.target.value })} hint="Only if the invoice price differs." />
+                <TextField label="Actual unit cost (optional)" type="number" min="0" inputMode="decimal" value={l.unitCost} onChange={(e) => set(i.id, { unitCost: e.target.value })} hint={`Per ${i.product.unitLabel}, only if the invoice price differs.`} />
+                <UnitSelect product={i.product} value={l.unit} onChange={(unit) => set(i.id, { unit, qty: "" })} />
+                <BaseQuantity product={i.product} unit={l.unit} quantity={l.qty} />
               </div>
               {needsBatch && (
                 <div className="grid gap-2 sm:grid-cols-2">

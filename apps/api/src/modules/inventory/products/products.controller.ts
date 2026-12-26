@@ -1,12 +1,13 @@
 import {
   Body, Controller, Delete, Get, HttpCode, HttpStatus,
-  Param, Patch, Post, Query,
+  Param, Patch, Post, Put, Query,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { RequirePermissions } from '../../../core/auth/access.decorators.js';
 import { IdParam } from '../../../core/validation/id-param.pipe.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
+import { unitName } from './units.js';
 import { ProductsService } from './products.service.js';
 
 // ---------------------------------------------------------------------------
@@ -14,11 +15,12 @@ import { ProductsService } from './products.service.js';
 // ---------------------------------------------------------------------------
 
 const createProductSchema = z.object({
-  sku: z.string().min(1).max(100),
+  /** Empty = a SKU like GRO-MIN-0001 is made automatically. */
+  sku: z.string().trim().max(100).optional(),
   name: z.string().min(1).max(200),
   description: z.string().max(1000).optional(),
-  categoryId: z.string().uuid().optional(),
-  unitLabel: z.string().max(20).optional(),
+  categoryId: z.string().uuid().nullable().optional(),
+  unitLabel: unitName,
   unitFactor: z.number().positive().optional(),
   barcode: z.string().max(100).optional(),
   imageUrl: z.string().url().optional(),
@@ -28,12 +30,26 @@ const createProductSchema = z.object({
   hasBatch: z.boolean().optional(),
 });
 
-const updateProductSchema = createProductSchema.partial();
+const updateProductSchema = createProductSchema.partial().extend({ sku: z.string().trim().min(1).max(100).optional() });
+
+const productUnitsSchema = z.object({
+  units: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(20),
+        /** Base units in one of this unit. The base unit must be the smallest one. */
+        factor: z.number().gt(1, 'Must be more than 1: choose the smallest unit as the base unit.').max(1_000_000),
+      }),
+    )
+    .max(10),
+});
 
 const productListQuerySchema = z.object({
   search: z.string().optional(),
   categoryId: z.string().uuid().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'DISCONTINUED']).optional(),
+  sort: z.enum(['name', 'sku']).default('name'),
+  dir: z.enum(['asc', 'desc']).default('asc'),
   page: z.coerce.number().int().min(1).default(1),
   // 200 so the product pickers on the sales, returns, stock and count pages get one full page.
   pageSize: z.coerce.number().int().min(1).max(200).default(20),
@@ -47,6 +63,7 @@ const createCategorySchema = z.object({
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+export type ProductUnitsInput = z.infer<typeof productUnitsSchema>;
 export type ProductListQuery = z.infer<typeof productListQuerySchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 
@@ -105,6 +122,13 @@ export class ProductsController {
     @Body(new ZodValidationPipe(updateProductSchema)) body: UpdateProductInput,
   ) {
     return this.products.update(id, body);
+  }
+
+  @Put(':id/units')
+  @RequirePermissions('inventory.manage')
+  @ApiOperation({ summary: 'Set the bigger units of a product (e.g. carton = 24); replaces the whole list' })
+  setUnits(@Param('id', IdParam()) id: string, @Body(new ZodValidationPipe(productUnitsSchema)) body: ProductUnitsInput) {
+    return this.products.setUnits(id, body);
   }
 
   @Patch(':id/status')

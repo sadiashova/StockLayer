@@ -108,9 +108,10 @@ model Product {
   sku            String
   name           String
   description    String        @default("")
-  /// Unit label shown in the UI, e.g. "pcs", "kg", "carton".
+  /// Base unit, e.g. "pcs" or "kg". Every stored quantity is in this unit.
+  /// Bigger units (box, carton) are ProductUnit rows.
   unitLabel      String        @default("pcs")
-  /// Unit conversion factor: how many base units per unit label.
+  /// Not used for conversion (always 1 in practice); see ProductUnit.
   unitFactor     Decimal       @default(1) @db.Decimal(10, 4)
   barcode        String?
   imageUrl       String?
@@ -134,6 +135,7 @@ model Product {
   salesItems     SalesOrderItem[]
   returnItems    ReturnItem[]
   batches        ProductBatch[]
+  units          ProductUnit[]
   reconciliationLines ReconciliationLine[]
   // Member 3
   purchaseOrderItems PurchaseOrderItem[]
@@ -145,6 +147,24 @@ model Product {
   @@unique([organizationId, sku])
   @@index([organizationId, status])
   @@index([categoryId])
+}
+
+/// A bigger unit of a product, e.g. carton = 24 pcs. Only used to convert what a
+/// person types; stock, orders and costs are always stored in the base unit.
+model ProductUnit {
+  id             String   @id @default(uuid())
+  organizationId String
+  productId      String
+  name           String
+  /// How many base units are in one of this unit (always more than 1).
+  factor         Decimal  @db.Decimal(12, 4)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, name])
+  @@index([organizationId, productId])
 }
 
 /// A batch / lot of a product with optional expiry date.

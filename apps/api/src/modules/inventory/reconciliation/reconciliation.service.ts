@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { Errors } from '../../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId } from '../../../core/tenancy/tenant-prisma.service.js';
+import { toBaseQuantities } from '../products/units.js';
 import { lockDocument, lockProducts, round4 } from '../stock/locks.js';
 import { assertNoDuplicates, requireProducts, requireWarehouse } from '../stock/refs.js';
 import { StockService } from '../stock/stock.service.js';
@@ -49,6 +50,7 @@ export class ReconciliationService {
     assertNoDuplicates(productIds, 'lines');
     await requireWarehouse(this.tenant.db, input.warehouseId);
     await requireProducts(this.tenant.db, productIds);
+    const counted = await toBaseQuantities(this.tenant.db, input.lines.map((l) => ({ ...l, quantity: l.countedQuantity })), 'lines');
 
     const id = await this.audit.track(
       { action: 'stock.count.create', entityType: 'StockReconciliation', metadata: { warehouseId: input.warehouseId } },
@@ -63,15 +65,15 @@ export class ReconciliationService {
             data: { organizationId, warehouseId: input.warehouseId, status: 'PENDING_APPROVAL', note: input.note, createdById },
           });
           await tx.reconciliationLine.createMany({
-            data: input.lines.map((line) => {
+            data: input.lines.map((line, i) => {
               const systemQuantity = system.get(line.productId) ?? 0;
               return {
                 organizationId,
                 reconciliationId: rec.id,
                 productId: line.productId,
                 systemQuantity,
-                countedQuantity: line.countedQuantity,
-                variance: round4(line.countedQuantity - systemQuantity),
+                countedQuantity: counted[i]!,
+                variance: round4(counted[i]! - systemQuantity),
                 note: line.note,
               };
             }),

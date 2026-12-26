@@ -6,6 +6,7 @@ import { Errors } from '../../../core/errors/app-error.js';
 import type { ReportInput } from '../../../core/reports/report.service.js';
 import { TenantPrismaService, currentOrganizationId, type TenantTx } from '../../../core/tenancy/tenant-prisma.service.js';
 import { calculateFifoIssue } from '../../procurement/costing.service.js';
+import { isExpired } from './expiry.js';
 import { lockProducts, round4 } from './locks.js';
 import type { MovementListQuery } from './stock.controller.js';
 import type { AdjustStockInput } from './stock.schemas.js';
@@ -69,7 +70,7 @@ export class StockService {
         ...(filter.productId ? { productId: filter.productId } : {}),
       },
       include: {
-        product: { select: { id: true, sku: true, name: true, unitLabel: true } },
+        product: { select: { id: true, sku: true, name: true, unitLabel: true, units: { select: { name: true, factor: true } } } },
         warehouse: { select: { id: true, name: true, code: true } },
       },
       orderBy: [{ warehouse: { name: 'asc' } }, { product: { name: 'asc' } }],
@@ -96,6 +97,46 @@ export class StockService {
         quantity: Number(b.quantity), unit: b.product.unitLabel,
       })),
     };
+  }
+
+  /**
+   * Goods on the way between warehouses: they left the source (dispatched) and did not
+   * arrive yet. They belong to neither warehouse's balance, so they are their own quantity.
+   */
+  async inTransit(filter: { warehouseId?: string; productId?: string } = {}) {
+    const items = await this.tenant.db.transferItem.findMany({
+      where: {
+        ...(filter.productId ? { productId: filter.productId } : {}),
+        transfer: {
+          status: { in: ['DISPATCHED', 'PARTIALLY_RECEIVED'] },
+          ...(filter.warehouseId ? { OR: [{ fromWarehouseId: filter.warehouseId }, { toWarehouseId: filter.warehouseId }] } : {}),
+        },
+      },
+      include: {
+        product: { select: { id: true, sku: true, name: true, unitLabel: true, units: { select: { name: true, factor: true } } } },
+        transfer: {
+          select: {
+            id: true, dispatchedAt: true,
+            fromWarehouse: { select: { id: true, name: true, code: true } },
+            toWarehouse: { select: { id: true, name: true, code: true } },
+          },
+        },
+      },
+      orderBy: { transfer: { dispatchedAt: 'asc' } },
+    });
+    return items
+      .map((i) => ({
+        id: i.id,
+        transferId: i.transfer.id,
+        dispatchedAt: i.transfer.dispatchedAt,
+        fromWarehouse: i.transfer.fromWarehouse,
+        toWarehouse: i.transfer.toWarehouse,
+        product: i.product,
+        dispatched: Number(i.quantityDispatched),
+        received: Number(i.quantityReceived),
+        inTransit: round4(Number(i.quantityDispatched) - Number(i.quantityReceived)),
+      }))
+      .filter((i) => i.inTransit > 0);
   }
 
   async movements(query: MovementListQuery & { productId?: string }) {
@@ -294,8 +335,7 @@ export class StockService {
       where: { productId, warehouseId, remainingQty: { gt: 0 } },
       orderBy: [{ receivedAt: 'asc' }, { createdAt: 'asc' }],
     });
-    const now = Date.now();
-    const usable = opts.includeExpired ? layers : layers.filter((l) => !l.expiresAt || l.expiresAt.getTime() > now);
+    const usable = opts.includeExpired ? layers : layers.filter((l) => !isExpired(l.expiresAt));
     const fifo = calculateFifoIssue(
       usable.map((l) => ({ id: l.id, remainingQty: Number(l.remainingQty), unitCost: Number(l.unitCost), receivedAt: l.receivedAt })),
       quantity,
@@ -373,9 +413,8 @@ export class StockService {
       this.getOrCreateBalance(tx, organizationId, productId, warehouseId, 'RESERVED'),
       tx.costLayer.findMany({ where: { productId, warehouseId, remainingQty: { gt: 0 } } }),
     ]);
-    const now = Date.now();
     const fresh = layers
-      .filter((l) => !l.expiresAt || l.expiresAt.getTime() > now)
+      .filter((l) => !isExpired(l.expiresAt))
       .reduce((s, l) => s + Number(l.remainingQty), 0);
     return Math.max(0, round4(Math.min(Number(available.quantity), fresh - Number(reserved.quantity))));
   }

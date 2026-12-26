@@ -48,3 +48,21 @@ export function isLargeAdjustment(quantityChange: number, unitCost: number): boo
   const units = Math.abs(quantityChange);
   return units > LARGE_ADJUSTMENT.units || units * unitCost > LARGE_ADJUSTMENT.value;
 }
+
+export const salesReportFilterSchema = z
+  .object({
+    from: day.optional(),
+    to: day.optional(),
+    warehouseId: z.uuid().optional(),
+    groupBy: z.enum(['product', 'customer', 'day', 'warehouse']).default('product'),
+  })
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { path: ['to'], message: '"To" must be on or after "From".' });
+export type SalesReportFilter = z.infer<typeof salesReportFilterSchema>;
+
+export const expiryReportFilterSchema = z.object({
+  warehouseId: z.uuid().optional(),
+  /** Batches that expire within this many days count as "near expiry". */
+  days: z.coerce.number().int().min(1).max(730).default(30),
+  status: z.enum(['attention', 'expired', 'near', 'all']).default('attention'),
+});
+export type ExpiryReportFilter = z.infer<typeof expiryReportFilterSchema>;

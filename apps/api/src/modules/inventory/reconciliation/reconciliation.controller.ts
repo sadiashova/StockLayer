@@ -5,11 +5,13 @@ import { CurrentAuth, RequirePermissions } from '../../../core/auth/access.decor
 import type { AuthContext } from '../../../core/context/request-context.js';
 import { IdParam } from '../../../core/validation/id-param.pipe.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
+import { unitName } from '../products/units.js';
 import { ReconciliationService } from './reconciliation.service.js';
 
 const reconciliationLineSchema = z.object({
   productId: z.string().uuid(),
   countedQuantity: z.number().min(0),
+  unit: unitName,
   note: z.string().max(500).optional(),
 });
 

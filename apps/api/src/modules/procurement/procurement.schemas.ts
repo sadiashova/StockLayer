@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { unitName } from '../inventory/products/units.js';
 
 // Request bodies for the procurement and finance endpoints (Zod, checked by ZodValidationPipe).
 // organizationId is NEVER part of a body: it comes from the logged-in session only.
@@ -23,7 +24,7 @@ export const createPurchaseOrderSchema = z.object({
   expectedAt: z.coerce.date().optional(),
   note: z.string().max(500).optional(),
   items: z
-    .array(z.object({ productId: z.string().uuid(), orderedQty: quantity, unitCost: money }))
+    .array(z.object({ productId: z.string().uuid(), orderedQty: quantity, unit: unitName, unitCost: money }))
     .min(1)
     .max(100),
 });
@@ -38,6 +39,8 @@ export const receiveGrnSchema = z.object({
       z.object({
         productId: z.string().uuid(),
         receiveNowQty: quantity,
+        /** Unit of receiveNowQty, e.g. "carton". unitCost is always per base unit. */
+        unit: unitName,
         /** Overrides the PO line unit cost when given. */
         unitCost: money.optional(),
         batchNumber: z.string().trim().min(1).max(100).optional(),

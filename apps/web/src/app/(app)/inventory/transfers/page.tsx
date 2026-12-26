@@ -5,6 +5,7 @@ import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { SelectField, TextField } from "@/components/ui/form";
+import { BaseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
@@ -40,7 +41,6 @@ type TransferDetail = Omit<TransferRow, "_count"> & {
 };
 
 type WarehouseOption = { id: string; name: string; code: string };
-type ProductOption = { id: string; sku: string; name: string };
 
 const statusTone = {
   DRAFT: "neutral",
@@ -211,6 +211,8 @@ export default function TransfersPage() {
   );
 }
 
+const emptyLine: { productId: string; quantity: string; unit: string; product: PickedProduct | null } = { productId: "", quantity: "", unit: "", product: null };
+
 function CreateTransferDialog({
   warehouseOptions,
   onClose,
@@ -220,11 +222,9 @@ function CreateTransferDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
-  const productOptions = (products.data?.items ?? []).map((p) => ({ value: p.id, label: `${p.sku} — ${p.name}` }));
   const [fromWarehouseId, setFrom] = useState("");
   const [toWarehouseId, setTo] = useState("");
-  const [items, setItems] = useState([{ productId: "", quantity: "" }]);
+  const [items, setItems] = useState([emptyLine]);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -245,7 +245,7 @@ function CreateTransferDialog({
           fromWarehouseId,
           toWarehouseId,
           note: note || undefined,
-          items: lines.map((l) => ({ productId: l.productId, quantityRequested: Number(l.quantity) })),
+          items: lines.map((l) => ({ productId: l.productId, quantityRequested: Number(l.quantity), unit: l.unit || undefined })),
         },
       });
       onSaved();
@@ -270,12 +270,10 @@ function CreateTransferDialog({
           {items.map((item, i) => (
             <div key={i} className="flex flex-wrap items-end gap-2 rounded-lg border border-border p-3">
               <div className="min-w-0 flex-1">
-                <SelectField
-                  label="Product"
+                <ProductSelect
                   value={item.productId}
-                  onChange={(e) => setItems((p) => p.map((x, j) => (j === i ? { ...x, productId: e.target.value } : x)))}
-                  placeholder={products.loading ? "Loading…" : "Select product"}
-                  options={productOptions}
+                  activeOnly={false}
+                  onChange={(productId, product) => setItems((p) => p.map((x, j) => (j === i ? { ...x, productId, product, unit: "" } : x)))}
                 />
               </div>
               <div className="w-28">
@@ -288,14 +286,16 @@ function CreateTransferDialog({
                   onChange={(e) => setItems((p) => p.map((x, j) => (j === i ? { ...x, quantity: e.target.value } : x)))}
                 />
               </div>
+              <UnitSelect product={item.product} value={item.unit} onChange={(unit) => setItems((p) => p.map((x, j) => (j === i ? { ...x, unit } : x)))} />
               {items.length > 1 && (
                 <Button variant="ghost" size="sm" aria-label={`Remove line ${i + 1}`} onClick={() => setItems((p) => p.filter((_, j) => j !== i))}>
                   ✕
                 </Button>
               )}
+              <div className="w-full"><BaseQuantity product={item.product} unit={item.unit} quantity={item.quantity} /></div>
             </div>
           ))}
-          <Button variant="secondary" size="sm" onClick={() => setItems((p) => [...p, { productId: "", quantity: "" }])}>
+          <Button variant="secondary" size="sm" onClick={() => setItems((p) => [...p, emptyLine])}>
             + Add product
           </Button>
         </fieldset>

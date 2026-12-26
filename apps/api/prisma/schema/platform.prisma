@@ -71,6 +71,7 @@ model Organization {
   categories           Category[]
   products             Product[]
   productBatches       ProductBatch[]
+  productUnits         ProductUnit[]
   warehouses           Warehouse[]
   warehouseBins        WarehouseBin[]
   stockBalances        StockBalance[]

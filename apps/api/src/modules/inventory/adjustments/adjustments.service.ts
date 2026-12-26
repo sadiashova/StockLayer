@@ -4,7 +4,8 @@ import type { AuthContext } from '../../../core/context/request-context.js';
 import { Errors } from '../../../core/errors/app-error.js';
 import { TenantPrismaService } from '../../../core/tenancy/tenant-prisma.service.js';
 import { ApprovalsService } from '../../platform/approvals/approvals.service.js';
-import { adjustStockSchema, type AdjustStockInput } from '../stock/stock.schemas.js';
+import { toBaseQuantities } from '../products/units.js';
+import { adjustStockSchema, type AdjustStockBody, type AdjustStockInput } from '../stock/stock.schemas.js';
 import { StockService } from '../stock/stock.service.js';
 
 export const LARGE_ADJUSTMENT_TYPE = 'stock.adjust.large';
@@ -49,7 +50,10 @@ export class AdjustmentsService implements OnModuleInit {
     });
   }
 
-  async adjust(auth: AuthContext, input: AdjustStockInput) {
+  async adjust(auth: AuthContext, body: AdjustStockBody) {
+    const { unit, ...rest } = body;
+    const [quantityChange] = await toBaseQuantities(this.tenant.db, [{ productId: body.productId, quantity: body.quantityChange, unit }], 'quantityChange');
+    const input: AdjustStockInput = { ...rest, quantityChange: quantityChange! };
     const { product } = await this.check(input);
     // The higher cost counts, so typing a low cost cannot avoid the value limit.
     const unitCost = Math.max(input.unitCost ?? 0, Number(product.avgCostPerUnit));

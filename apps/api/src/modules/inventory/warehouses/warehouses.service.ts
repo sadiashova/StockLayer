@@ -1,8 +1,11 @@
-import { Injectable, NotFoundException, ConflictException, type OnModuleInit } from '@nestjs/common';
+import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { AuditService } from '../../../core/audit/audit.service.js';
+import { Errors } from '../../../core/errors/app-error.js';
 import { PlanLimitService } from '../../../core/limits/plan-limit.service.js';
 import { TenantPrismaService, currentOrganizationId } from '../../../core/tenancy/tenant-prisma.service.js';
 import type { CreateWarehouseInput, UpdateWarehouseInput } from './warehouses.controller.js';
+
+const codeTaken = (code: string) => Errors.conflict('WAREHOUSE_CODE_TAKEN', `Warehouse code "${code}" is already in use.`, { code: 'Already in use.' });
 
 @Injectable()
 export class WarehousesService implements OnModuleInit {
@@ -38,7 +41,7 @@ export class WarehousesService implements OnModuleInit {
         },
       },
     });
-    if (!wh) throw new NotFoundException('Warehouse not found.');
+    if (!wh) throw Errors.notFound('Warehouse');
     return wh;
   }
 
@@ -47,7 +50,7 @@ export class WarehousesService implements OnModuleInit {
     const existing = await this.tenant.db.warehouse.findUnique({
       where: { organizationId_code: { organizationId, code: input.code } },
     });
-    if (existing) throw new ConflictException(`Warehouse code "${input.code}" is already in use.`);
+    if (existing) throw codeTaken(input.code);
 
     const created = await this.limits.createWithinLimit('warehouses', (tx) =>
       tx.warehouse.create({
@@ -67,9 +70,9 @@ export class WarehousesService implements OnModuleInit {
     await this.ensureExists(id);
     if (input.code) {
       const clash = await this.tenant.db.warehouse.findFirst({ where: { code: input.code, NOT: { id } } });
-      if (clash) throw new ConflictException(`Warehouse code "${input.code}" is already in use.`);
+      if (clash) throw codeTaken(input.code);
     }
-    return this.tenant.db.warehouse.update({
+    const updated = await this.tenant.db.warehouse.update({
       where: { id },
       data: {
         ...(input.name !== undefined && { name: input.name }),
@@ -77,6 +80,8 @@ export class WarehousesService implements OnModuleInit {
         ...(input.address !== undefined && { address: input.address }),
       },
     });
+    await this.audit.log({ action: 'warehouse.update', entityType: 'Warehouse', entityId: id, metadata: { fields: Object.keys(input) } });
+    return updated;
   }
 
   async deactivate(id: string) {
@@ -87,7 +92,8 @@ export class WarehousesService implements OnModuleInit {
       where: { warehouseId: id, quality: 'AVAILABLE', quantity: { gt: 0 } },
     });
     if (hasStock) {
-      throw new ConflictException(
+      throw Errors.conflict(
+        'WAREHOUSE_HAS_STOCK',
         'This warehouse still has available stock. Transfer it out before deactivating.',
       );
     }
@@ -95,7 +101,11 @@ export class WarehousesService implements OnModuleInit {
     const hasAnyStock = await this.tenant.db.stockBalance.findFirst({
       where: { warehouseId: id, quality: 'RESERVED', quantity: { gt: 0 } },
     });
-    if (hasAnyStock) throw new ConflictException('This warehouse has reserved stock for open sales orders.');
+    if (hasAnyStock) throw Errors.conflict('WAREHOUSE_HAS_STOCK', 'This warehouse has reserved stock for open sales orders.');
+    const onTheWay = await this.tenant.db.stockTransfer.findFirst({
+      where: { status: { in: ['DISPATCHED', 'PARTIALLY_RECEIVED'] }, OR: [{ fromWarehouseId: id }, { toWarehouseId: id }] },
+    });
+    if (onTheWay) throw Errors.conflict('GOODS_IN_TRANSIT', 'Goods are still on the way from or to this warehouse. Receive or close the transfer first.');
     const updated = await this.tenant.db.warehouse.update({ where: { id }, data: { isActive: false } });
     await this.audit.log({ action: 'warehouse.deactivate', entityType: 'Warehouse', entityId: id });
     return updated;
@@ -103,7 +113,7 @@ export class WarehousesService implements OnModuleInit {
 
   private async ensureExists(id: string) {
     const wh = await this.tenant.db.warehouse.findUnique({ where: { id } });
-    if (!wh) throw new NotFoundException('Warehouse not found.');
+    if (!wh) throw Errors.notFound('Warehouse');
     return wh;
   }
 }

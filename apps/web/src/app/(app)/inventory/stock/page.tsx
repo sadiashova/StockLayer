@@ -7,9 +7,11 @@ import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dialog } from "@/components/ui/dialog";
 import { TextField, SelectField } from "@/components/ui/form";
+import { BaseQuantity, inBiggerUnits, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { api, errorText } from "@/lib/api";
+import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
@@ -17,8 +19,19 @@ type BalanceRow = {
   id: string;
   quality: string;
   quantity: string;
-  product: { id: string; sku: string; name: string; unitLabel: string };
+  product: { id: string; sku: string; name: string; unitLabel: string; units: { name: string; factor: string }[] };
   warehouse: { id: string; name: string; code: string };
+};
+
+type TransitRow = {
+  id: string;
+  dispatchedAt: string | null;
+  fromWarehouse: { name: string };
+  toWarehouse: { name: string };
+  product: BalanceRow["product"];
+  dispatched: number;
+  received: number;
+  inTransit: number;
 };
 
 type LowStockRow = {
@@ -43,7 +56,7 @@ const qualityTone = {
 export default function StockPage() {
   const { can } = useSession();
   const toast = useToast();
-  const [tab, setTab] = useState<"balances" | "lowstock">("balances");
+  const [tab, setTab] = useState<"balances" | "transit" | "lowstock">("balances");
   const [warehouseId, setWarehouseId] = useState("");
   const [adjusting, setAdjusting] = useState(false);
 
@@ -51,6 +64,7 @@ export default function StockPage() {
     "/inventory/stock/balances",
     warehouseId ? { warehouseId } : undefined,
   );
+  const transit = useApi<TransitRow[]>(tab === "transit" ? "/inventory/stock/in-transit" : null, warehouseId ? { warehouseId } : undefined);
   const lowStock = useApi<LowStockRow[]>(tab === "lowstock" ? "/inventory/stock/low-stock" : null);
   const warehouses = useApi<WarehouseOption[]>("/inventory/warehouses");
 
@@ -87,9 +101,22 @@ export default function StockPage() {
     {
       key: "quantity",
       header: "Quantity",
-      render: (b) => `${Number(b.quantity).toLocaleString()} ${b.product.unitLabel}`,
+      render: (b) => <Quantity value={Number(b.quantity)} product={b.product} />,
     },
   ];
+
+  const transitColumns: Column<TransitRow>[] = [
+    { key: "product", header: "Product", render: (t) => <span><span className="block font-medium">{t.product.name}</span><span className="font-mono text-xs text-muted">{t.product.sku}</span></span> },
+    { key: "route", header: "From → to", render: (t) => `${t.fromWarehouse.name} → ${t.toWarehouse.name}` },
+    { key: "sent", header: "Sent", render: (t) => formatDateTime(t.dispatchedAt) },
+    { key: "received", header: "Received so far", render: (t) => `${t.received.toLocaleString()} of ${t.dispatched.toLocaleString()}` },
+    { key: "inTransit", header: "In transit", render: (t) => <Quantity value={t.inTransit} product={t.product} /> },
+  ];
+  const warehouseFilter = (
+    <div className="sm:w-64">
+      <SelectField label="Filter by warehouse" value={warehouseId} onChange={(e) => setWarehouseId(e.target.value)} placeholder="All warehouses" options={warehouseOptions} />
+    </div>
+  );
 
   const lowStockColumns: Column<LowStockRow>[] = [
     {
@@ -139,7 +166,7 @@ export default function StockPage() {
       />
 
       <div className="flex gap-4 border-b border-border">
-        {(["balances", "lowstock"] as const).map((t) => (
+        {(["balances", "transit", "lowstock"] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -148,7 +175,7 @@ export default function StockPage() {
               tab === t ? "border-b-2 border-primary text-primary" : "text-muted hover:text-fg"
             }`}
           >
-            {t === "balances" ? "All Balances" : "Low Stock Alert"}
+            {{ balances: "All Balances", transit: "In transit", lowstock: "Low Stock Alert" }[t]}
           </button>
         ))}
       </div>
@@ -167,18 +194,23 @@ export default function StockPage() {
             emptyMessage="Stock will appear here after products are received into a warehouse."
             toolbar={
               <>
-              <div className="sm:w-64">
-                <SelectField
-                  label="Filter by warehouse"
-                  value={warehouseId}
-                  onChange={(e) => setWarehouseId(e.target.value)}
-                  placeholder="All warehouses"
-                  options={warehouseOptions}
-                />
-              </div>
+              {warehouseFilter}
               <ExportButton path="/inventory/stock/balances/export" query={{ warehouseId }} />
               </>
             }
+          />
+        ) : tab === "transit" ? (
+          <DataTable
+            caption="Goods in transit"
+            columns={transitColumns}
+            rows={transit.data}
+            rowKey={(t) => t.id}
+            loading={transit.loading}
+            error={transit.error}
+            onRetry={transit.reload}
+            emptyTitle="Nothing is on the way"
+            emptyMessage="Goods appear here after a transfer is dispatched, until the other warehouse receives them."
+            toolbar={warehouseFilter}
           />
         ) : (
           <DataTable
@@ -210,6 +242,16 @@ export default function StockPage() {
   );
 }
 
+function Quantity({ value, product }: { value: number; product: BalanceRow["product"] }) {
+  const bigger = inBiggerUnits(value, product);
+  return (
+    <span>
+      {value.toLocaleString()} {product.unitLabel}
+      {bigger && <span className="block text-xs text-muted">{bigger}</span>}
+    </span>
+  );
+}
+
 function AdjustStockDialog({
   warehouseOptions,
   onClose,
@@ -219,15 +261,11 @@ function AdjustStockDialog({
   onClose: () => void;
   onSaved: (status: "APPLIED" | "PENDING_APPROVAL") => void;
 }) {
-  type ProductOption = { id: string; sku: string; name: string };
-  const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
-  const productOptions = (products.data?.items ?? []).map((p) => ({
-    value: p.id,
-    label: `${p.sku} — ${p.name}`,
-  }));
 
+  const [product, setProduct] = useState<PickedProduct | null>(null);
   const [form, setForm] = useState({
     productId: "",
+    unit: "",
     warehouseId: "",
     quantityChange: "",
     note: "",
@@ -251,6 +289,7 @@ function AdjustStockDialog({
           productId: form.productId,
           warehouseId: form.warehouseId,
           quantityChange: qty,
+          unit: form.unit || undefined,
           note: form.note || undefined,
         },
       });
@@ -266,12 +305,10 @@ function AdjustStockDialog({
     <Dialog open onClose={onClose} title="Adjust stock" description="Use a positive number to add stock, negative to remove.">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
         {error && <Alert tone="danger">{error}</Alert>}
-        <SelectField
-          label="Product"
+        <ProductSelect
+          activeOnly={false}
           value={form.productId}
-          onChange={(e) => setForm({ ...form, productId: e.target.value })}
-          placeholder="Select product"
-          options={productOptions}
+          onChange={(productId, picked) => { setProduct(picked); setForm({ ...form, productId, unit: "" }); }}
           required
         />
         <SelectField
@@ -288,9 +325,12 @@ function AdjustStockDialog({
           value={form.quantityChange}
           onChange={(e) => setForm({ ...form, quantityChange: e.target.value })}
           hint="Positive = add, negative = remove"
+          step="any"
           required
           data-autofocus
         />
+        <UnitSelect product={product} value={form.unit} onChange={(unit) => setForm({ ...form, unit })} />
+        <BaseQuantity product={product} unit={form.unit} quantity={form.quantityChange} />
         <TextField
           label="Note"
           value={form.note}

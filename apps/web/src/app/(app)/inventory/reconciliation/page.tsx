@@ -5,6 +5,7 @@ import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { TextField, SelectField } from "@/components/ui/form";
+import { BaseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { api, errorText } from "@/lib/api";
@@ -22,7 +23,6 @@ type ReconciliationRow = {
 };
 
 type WarehouseOption = { id: string; name: string; code: string };
-type ProductOption = { id: string; sku: string; name: string };
 
 const statusTone = {
   DRAFT: "warning",
@@ -31,7 +31,7 @@ const statusTone = {
   REJECTED: "danger",
 } as const;
 
-type CountLine = { productId: string; countedQuantity: string; note: string };
+type CountLine = { productId: string; countedQuantity: string; note: string; unit: string; product: PickedProduct | null };
 
 export default function ReconciliationPage() {
   const { can } = useSession();
@@ -186,6 +186,8 @@ export default function ReconciliationPage() {
   );
 }
 
+const emptyLine: CountLine = { productId: "", countedQuantity: "", note: "", unit: "", product: null };
+
 function StartCountDialog({
   warehouseOptions,
   onClose,
@@ -195,20 +197,15 @@ function StartCountDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
-  const productOptions = (products.data?.items ?? []).map((p) => ({
-    value: p.id,
-    label: `${p.sku} — ${p.name}`,
-  }));
 
   const [warehouseId, setWarehouseId] = useState("");
-  const [lines, setLines] = useState<CountLine[]>([{ productId: "", countedQuantity: "", note: "" }]);
+  const [lines, setLines] = useState<CountLine[]>([emptyLine]);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function updateLine(i: number, field: keyof CountLine, value: string) {
-    setLines((prev) => prev.map((line, idx) => (idx === i ? { ...line, [field]: value } : line)));
+  function updateLine(i: number, patch: Partial<CountLine>) {
+    setLines((prev) => prev.map((line, idx) => (idx === i ? { ...line, ...patch } : line)));
   }
 
   async function submit(e: React.FormEvent) {
@@ -228,6 +225,7 @@ function StartCountDialog({
           lines: validLines.map((l) => ({
             productId: l.productId,
             countedQuantity: parseFloat(l.countedQuantity),
+            unit: l.unit || undefined,
             note: l.note || undefined,
           })),
         },
@@ -256,23 +254,18 @@ function StartCountDialog({
             <div key={i} className="rounded-lg border border-border p-3 flex flex-col gap-2">
               <div className="flex gap-2 items-end">
                 <div className="flex-1">
-                  <SelectField
-                    label="Product"
-                    value={line.productId}
-                    onChange={(e) => updateLine(i, "productId", e.target.value)}
-                    placeholder="Select product"
-                    options={productOptions}
-                  />
+                  <ProductSelect activeOnly={false} value={line.productId} onChange={(productId, product) => updateLine(i, { productId, product, unit: "" })} />
                 </div>
                 <div className="w-32">
                   <TextField
                     label="Counted qty"
                     type="number"
                     value={line.countedQuantity}
-                    onChange={(e) => updateLine(i, "countedQuantity", e.target.value)}
+                    onChange={(e) => updateLine(i, { countedQuantity: e.target.value })}
                     hint="Physical count"
                   />
                 </div>
+                <UnitSelect product={line.product} value={line.unit} onChange={(unit) => updateLine(i, { unit })} />
                 {lines.length > 1 && (
                   <Button
                     variant="ghost"
@@ -284,10 +277,11 @@ function StartCountDialog({
                   </Button>
                 )}
               </div>
+              <BaseQuantity product={line.product} unit={line.unit} quantity={line.countedQuantity} />
               <TextField
                 label="Note"
                 value={line.note}
-                onChange={(e) => updateLine(i, "note", e.target.value)}
+                onChange={(e) => updateLine(i, { note: e.target.value })}
                 hint="Optional remark for this line"
               />
             </div>
@@ -296,7 +290,7 @@ function StartCountDialog({
             variant="secondary"
             size="sm"
             type="button"
-            onClick={() => setLines((prev) => [...prev, { productId: "", countedQuantity: "", note: "" }])}
+            onClick={() => setLines((prev) => [...prev, emptyLine])}
           >
             + Add product
           </Button>

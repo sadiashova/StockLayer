@@ -5,6 +5,7 @@ import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { CheckboxField, TextField, SelectField } from "@/components/ui/form";
+import { BaseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
@@ -36,7 +37,6 @@ type SalesOrderDetail = SalesOrderRow & {
 };
 
 type WarehouseOption = { id: string; name: string; code: string };
-type ProductOption = { id: string; sku: string; name: string };
 
 const statusTone = {
   DRAFT: "warning",
@@ -46,7 +46,7 @@ const statusTone = {
   CANCELLED: "danger",
 } as const;
 
-type OrderItem = { productId: string; quantityOrdered: string; unitPrice: string };
+type OrderItem = { productId: string; quantityOrdered: string; unitPrice: string; unit: string; product: PickedProduct | null };
 
 export default function SalesPage() {
   const { can } = useSession();
@@ -205,6 +205,8 @@ export default function SalesPage() {
   );
 }
 
+const emptyItem: OrderItem = { productId: "", quantityOrdered: "", unitPrice: "", unit: "", product: null };
+
 function CreateSalesOrderDialog({
   warehouseOptions,
   onClose,
@@ -214,22 +216,17 @@ function CreateSalesOrderDialog({
   onClose: () => void;
   onSaved: (backordered: number) => void;
 }) {
-  const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
-  const productOptions = (products.data?.items ?? []).map((p) => ({
-    value: p.id,
-    label: `${p.sku} — ${p.name}`,
-  }));
 
   const [warehouseId, setWarehouseId] = useState("");
   const [customerName, setCustomerName] = useState("");
-  const [items, setItems] = useState<OrderItem[]>([{ productId: "", quantityOrdered: "", unitPrice: "" }]);
+  const [items, setItems] = useState<OrderItem[]>([emptyItem]);
   const [note, setNote] = useState("");
   const [allowBackorder, setAllowBackorder] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function updateItem(i: number, field: keyof OrderItem, value: string) {
-    setItems((prev) => prev.map((item, idx) => (idx === i ? { ...item, [field]: value } : item)));
+  function updateItem(i: number, patch: Partial<OrderItem>) {
+    setItems((prev) => prev.map((item, idx) => (idx === i ? { ...item, ...patch } : item)));
   }
 
   async function submit(e: React.FormEvent) {
@@ -251,6 +248,7 @@ function CreateSalesOrderDialog({
           items: validItems.map((it) => ({
             productId: it.productId,
             quantityOrdered: parseFloat(it.quantityOrdered),
+            unit: it.unit || undefined,
             unitPrice: parseFloat(it.unitPrice),
           })),
         },
@@ -282,49 +280,30 @@ function CreateSalesOrderDialog({
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">Order items</p>
           {items.map((item, i) => (
-            <div key={i} className="flex gap-2 items-end">
-              <div className="flex-1">
-                <SelectField
-                  label={i === 0 ? "Product" : ""}
-                  value={item.productId}
-                  onChange={(e) => updateItem(i, "productId", e.target.value)}
-                  placeholder="Select product"
-                  options={productOptions}
-                />
+            <div key={i} className="flex flex-col gap-2 rounded-lg border border-border p-3">
+              <ProductSelect value={item.productId} onChange={(productId, product) => updateItem(i, { productId, product, unit: "" })} />
+              <div className="flex flex-wrap items-end gap-2">
+                <div className="w-24">
+                  <TextField label="Qty" type="number" min="0" step="any" value={item.quantityOrdered} onChange={(e) => updateItem(i, { quantityOrdered: e.target.value })} />
+                </div>
+                <UnitSelect product={item.product} value={item.unit} onChange={(unit) => updateItem(i, { unit })} />
+                <div className="w-32">
+                  <TextField label={item.unit ? `Unit price / ${item.product?.unitLabel}` : "Unit price"} type="number" min="0" step="any" value={item.unitPrice} onChange={(e) => updateItem(i, { unitPrice: e.target.value })} />
+                </div>
+                {items.length > 1 && (
+                  <Button variant="ghost" size="sm" type="button" aria-label={`Remove line ${i + 1}`} onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}>
+                    ✕
+                  </Button>
+                )}
               </div>
-              <div className="w-24">
-                <TextField
-                  label={i === 0 ? "Qty" : ""}
-                  type="number"
-                  value={item.quantityOrdered}
-                  onChange={(e) => updateItem(i, "quantityOrdered", e.target.value)}
-                />
-              </div>
-              <div className="w-28">
-                <TextField
-                  label={i === 0 ? "Unit price" : ""}
-                  type="number"
-                  value={item.unitPrice}
-                  onChange={(e) => updateItem(i, "unitPrice", e.target.value)}
-                />
-              </div>
-              {items.length > 1 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  type="button"
-                  onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
-                >
-                  ✕
-                </Button>
-              )}
+              <BaseQuantity product={item.product} unit={item.unit} quantity={item.quantityOrdered} />
             </div>
           ))}
           <Button
             variant="secondary"
             size="sm"
             type="button"
-            onClick={() => setItems((prev) => [...prev, { productId: "", quantityOrdered: "", unitPrice: "" }])}
+            onClick={() => setItems((prev) => [...prev, emptyItem])}
           >
             + Add item
           </Button>

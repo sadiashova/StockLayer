@@ -5,11 +5,14 @@ import { CurrentAuth, RequirePermissions } from '../../../core/auth/access.decor
 import type { AuthContext } from '../../../core/context/request-context.js';
 import { IdParam } from '../../../core/validation/id-param.pipe.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
+import { unitName } from '../products/units.js';
 import { SalesService } from './sales.service.js';
 
 const salesItemSchema = z.object({
   productId: z.string().uuid(),
   quantityOrdered: z.number().positive(),
+  /** Unit of quantityOrdered, e.g. "carton". unitPrice is always per base unit. */
+  unit: unitName,
   unitPrice: z.number().min(0),
 });
 

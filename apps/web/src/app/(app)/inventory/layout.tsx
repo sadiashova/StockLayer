@@ -12,6 +12,7 @@ const tabs = [
   { href: "/inventory/sales", label: "Sales Orders" },
   { href: "/inventory/returns", label: "Returns" },
   { href: "/inventory/reconciliation", label: "Reconciliation" },
+  { href: "/inventory/reports", label: "Reports" },
 ];
 
 export default function InventoryLayout({ children }: { children: ReactNode }) {

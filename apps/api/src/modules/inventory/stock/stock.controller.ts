@@ -8,7 +8,7 @@ import { ReportService } from '../../../core/reports/report.service.js';
 import { IdParam } from '../../../core/validation/id-param.pipe.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
 import { AdjustmentsService } from '../adjustments/adjustments.service.js';
-import { adjustStockSchema, type AdjustStockInput } from './stock.schemas.js';
+import { adjustStockBodySchema, type AdjustStockBody } from './stock.schemas.js';
 import { StockService } from './stock.service.js';
 
 const balanceQuerySchema = z.object({
@@ -51,6 +51,13 @@ export class StockController {
     return this.reports.csv(res, await this.reports.build(await this.stock.balancesReport(query)));
   }
 
+  @Get('in-transit')
+  @RequirePermissions('inventory.read')
+  @ApiOperation({ summary: 'Goods on the way between warehouses (dispatched, not received yet)' })
+  inTransit(@Query(new ZodValidationPipe(balanceQuerySchema)) query: z.infer<typeof balanceQuerySchema>) {
+    return this.stock.inTransit(query);
+  }
+
   @Get('movements')
   @RequirePermissions('inventory.read')
   @ApiOperation({ summary: 'Paginated stock movement ledger' })
@@ -71,7 +78,7 @@ export class StockController {
   @ApiOperation({ summary: 'Manual stock adjustment. 200 = applied; 202 = large change, waiting for approval by another person' })
   async adjust(
     @CurrentAuth() auth: AuthContext,
-    @Body(new ZodValidationPipe(adjustStockSchema)) body: AdjustStockInput,
+    @Body(new ZodValidationPipe(adjustStockBodySchema)) body: AdjustStockBody,
     @Res({ passthrough: true }) res: Response,
   ) {
     const result = await this.adjustments.adjust(auth, body);

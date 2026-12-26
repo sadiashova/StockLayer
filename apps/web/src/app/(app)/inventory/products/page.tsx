@@ -7,7 +7,7 @@ import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { TextField, SelectField } from "@/components/ui/form";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
-import { api, errorText } from "@/lib/api";
+import { api, ApiError, errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApi, useDebounced } from "@/lib/use-api";
 
@@ -19,6 +19,9 @@ type ProductRow = {
   unitLabel: string;
   minStockLevel: string;
   maxStockLevel: string;
+  hasExpiry: boolean;
+  hasBatch: boolean;
+  units: { name: string; factor: string }[];
   category: { id: string; name: string } | null;
 };
 
@@ -30,7 +33,10 @@ const statusTone = {
   DISCONTINUED: "danger",
 } as const;
 
+type UnitRow = { name: string; factor: string };
+
 type FormState = {
+  units: UnitRow[];
   sku: string;
   name: string;
   categoryId: string;
@@ -42,6 +48,7 @@ type FormState = {
 };
 
 const emptyForm: FormState = {
+  units: [],
   sku: "",
   name: "",
   categoryId: "",
@@ -59,10 +66,11 @@ export default function ProductsPage() {
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const search = useDebounced(q);
+  const [sort, setSort] = useState<{ by: string; dir: "asc" | "desc" }>({ by: "name", dir: "asc" });
 
   const products = useApi<{ items: ProductRow[]; total: number; page: number; pageSize: number }>(
     "/inventory/products",
-    { search, status, page, pageSize: 20 },
+    { search, status, sort: sort.by, dir: sort.dir, page, pageSize: 20 },
   );
   const categories = useApi<{ items: CategoryRow[] }>("/inventory/products/categories");
 
@@ -116,7 +124,12 @@ export default function ProductsPage() {
         </div>
       ),
     },
-    { key: "unitLabel", header: "Unit", render: (p) => p.unitLabel },
+    { key: "unitLabel", header: "Unit", render: (p) => (
+      <span>
+        {p.unitLabel}
+        {p.units.map((u) => <span key={u.name} className="block text-xs text-muted">{u.name} = {Number(u.factor).toLocaleString()} {p.unitLabel}</span>)}
+      </span>
+    ) },
     {
       key: "minStockLevel",
       header: "Min Stock",
@@ -181,6 +194,9 @@ export default function ProductsPage() {
           page={page}
           pageSize={20}
           onPageChange={setPage}
+          sort={sort.by}
+          dir={sort.dir}
+          onSortChange={(by, dir) => { setSort({ by, dir }); setPage(1); }}
           loading={products.loading}
           error={products.error}
           onRetry={products.reload}
@@ -298,41 +314,62 @@ function ProductDialog({
           unitLabel: initial.unitLabel,
           minStockLevel: initial.minStockLevel,
           maxStockLevel: initial.maxStockLevel,
-          hasExpiry: false,
-          hasBatch: false,
+          hasExpiry: initial.hasExpiry,
+          hasBatch: initial.hasBatch,
+          units: initial.units.map((u) => ({ name: u.name, factor: String(Number(u.factor)) })),
         }
       : emptyForm,
   );
   const [error, setError] = useState<string | null>(null);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [savedId, setSavedId] = useState(productId);
   const [busy, setBusy] = useState(false);
+  const setUnit = (i: number, patch: Partial<UnitRow>) => setForm({ ...form, units: form.units.map((u, j) => (j === i ? { ...u, ...patch } : u)) });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!form.sku || !form.name) {
-      setError("SKU and name are required.");
+    if (!form.name.trim() || (savedId && !form.sku.trim())) {
+      setError(savedId ? "SKU and name are required." : "Name is required.");
+      return;
+    }
+    const units = form.units.filter((u) => u.name.trim() || u.factor);
+    if (units.some((u) => !u.name.trim() || !(Number(u.factor) > 1))) {
+      setError(`Every bigger unit needs a name and a number above 1 (how many ${form.unitLabel || "base units"} it holds).`);
       return;
     }
     setBusy(true);
     setError(null);
+    setFields({});
     try {
       const body = {
         sku: form.sku,
         name: form.name,
-        categoryId: form.categoryId || undefined,
+        categoryId: form.categoryId || null,
         unitLabel: form.unitLabel,
         minStockLevel: parseFloat(form.minStockLevel) || 0,
         maxStockLevel: parseFloat(form.maxStockLevel) || 0,
         hasExpiry: form.hasExpiry,
         hasBatch: form.hasBatch,
       };
-      if (productId) {
-        await api(`/inventory/products/${productId}`, { method: "PATCH", body });
+      let id = savedId;
+      if (id) {
+        await api(`/inventory/products/${id}`, { method: "PATCH", body });
       } else {
-        await api("/inventory/products", { method: "POST", body });
+        const created = await api<{ id: string; sku: string }>("/inventory/products", { method: "POST", body });
+        id = created.id;
+        // If saving the units fails, a second click updates this product instead of adding another one.
+        setSavedId(id);
+        setForm((f) => ({ ...f, sku: created.sku }));
+      }
+      const next = units.map((u) => ({ name: u.name.trim(), factor: Number(u.factor) }));
+      const before = (initial?.units ?? []).map((u) => ({ name: u.name, factor: Number(u.factor) }));
+      if (JSON.stringify(next) !== JSON.stringify(before)) {
+        await api(`/inventory/products/${id}/units`, { method: "PUT", body: { units: next } });
       }
       onSaved();
     } catch (err) {
       setError(errorText(err));
+      setFields(err instanceof ApiError ? err.fields : {});
     } finally {
       setBusy(false);
     }
@@ -346,15 +383,16 @@ function ProductDialog({
           label="SKU"
           value={form.sku}
           onChange={(e) => setForm({ ...form, sku: e.target.value })}
-          required
-          data-autofocus
-          hint="Must be unique within your organization."
+          required={Boolean(savedId)}
+          error={fields.sku}
+          hint={savedId ? "Must be unique within your organization." : "Leave empty to get one automatically, e.g. GRO-MIN-0001."}
         />
         <TextField
           label="Name"
           value={form.name}
           onChange={(e) => setForm({ ...form, name: e.target.value })}
           required
+          data-autofocus
         />
         <SelectField
           label="Category"
@@ -364,11 +402,26 @@ function ProductDialog({
           options={categoryOptions}
         />
         <TextField
-          label="Unit label"
+          label="Base unit"
           value={form.unitLabel}
           onChange={(e) => setForm({ ...form, unitLabel: e.target.value })}
-          hint='e.g. pcs, kg, carton'
+          error={fields.unitLabel}
+          hint="The smallest unit you count, e.g. pcs or kg. Stock is always saved in this unit."
         />
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium">Bigger units (optional)</legend>
+          {form.units.map((u, i) => (
+            <div key={i} className="flex flex-wrap items-end gap-2">
+              <div className="w-32"><TextField label="Name" aria-label={`Bigger unit ${i + 1} name`} placeholder="carton" value={u.name} onChange={(e) => setUnit(i, { name: e.target.value })} /></div>
+              <div className="w-36"><TextField label={`= how many ${form.unitLabel || "base units"}`} aria-label={`Bigger unit ${i + 1} size`} type="number" min="1" step="any" value={u.factor} onChange={(e) => setUnit(i, { factor: e.target.value })} /></div>
+              <Button variant="ghost" size="sm" aria-label={`Remove bigger unit ${i + 1}`} onClick={() => setForm({ ...form, units: form.units.filter((_, j) => j !== i) })}>✕</Button>
+            </div>
+          ))}
+          <div>
+            <Button variant="secondary" size="sm" disabled={form.units.length >= 10} onClick={() => setForm({ ...form, units: [...form.units, { name: "", factor: "" }] })}>+ Add unit</Button>
+          </div>
+          {fields.units && <p className="text-xs font-medium text-danger" role="alert">{fields.units}</p>}
+        </fieldset>
         <div className="grid grid-cols-2 gap-4">
           <TextField
             label="Min stock level"

@@ -295,3 +295,13 @@ Instructions: `docs/Remaining_Work_Prompt.md`. Fetched first: no teammate had ne
 - Test speed: one schema per test worker, browser tests on a production build (D85).
 - Real results: typecheck 0, lint 0; unit **242/242** (22 files); API e2e **139/139** (11 files); browser **35/35**.
 - Not run: `mail:test` against the real mail server (the user does this).
+
+### Part B: Member 2. Done 2026-12-27
+- Automatic SKU (D86), units of measurement (D87, migration `20261227090000_product_units`), goods in transit (D88).
+- Reports: inventory summary, sales (product, customer, warehouse, day), expiry with near expiry; screen and CSV (D89).
+- Product picker searches on the server; products can be sorted; stable error codes in products and warehouses;
+  product and warehouse changes are in the audit log.
+- Bug fixed: editing a product switched off its expiry and batch tracking.
+- Unit tests for reservation, fulfilment, expiry, rollback (in-memory database) and warehouses; rollback also on PostgreSQL.
+- Real results: typecheck 0, lint 0; unit **271/271** (27 files); API e2e **154/154** (12 files);
+  browser: 35 old tests passed in the full run, the 4 new ones passed in a separate run after a wrong selector in the new test was fixed.

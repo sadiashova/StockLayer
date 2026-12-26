@@ -20,6 +20,7 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'Category',
   'Product',
   'ProductBatch',
+  'ProductUnit',
   'Warehouse',
   'WarehouseBin',
   'StockBalance',

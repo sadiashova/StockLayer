@@ -15,6 +15,8 @@ import { ReturnsController } from './returns/returns.controller.js';
 import { ReturnsService } from './returns/returns.service.js';
 import { ReconciliationController } from './reconciliation/reconciliation.controller.js';
 import { ReconciliationService } from './reconciliation/reconciliation.service.js';
+import { InventoryReportsController } from './reports/inventory-reports.controller.js';
+import { InventoryReportsService } from './reports/inventory-reports.service.js';
 
 @Module({
   imports: [PlatformModule], // approvals for large adjustments
@@ -28,6 +30,7 @@ import { ReconciliationService } from './reconciliation/reconciliation.service.j
     SalesService,
     ReturnsService,
     ReconciliationService,
+    InventoryReportsService,
   ],
   controllers: [
     ProductsController,
@@ -37,6 +40,7 @@ import { ReconciliationService } from './reconciliation/reconciliation.service.j
     SalesController,
     ReturnsController,
     ReconciliationController,
+    InventoryReportsController,
   ],
   exports: [StockService],
 })

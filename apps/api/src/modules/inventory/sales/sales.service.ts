@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { Errors } from '../../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId, type TenantTx } from '../../../core/tenancy/tenant-prisma.service.js';
+import { toBaseQuantities } from '../products/units.js';
 import { lockDocument, lockProducts, nextDocumentNumber, round4 } from '../stock/locks.js';
 import { assertNoDuplicates, requireProducts, requireWarehouse } from '../stock/refs.js';
 import { StockService } from '../stock/stock.service.js';
@@ -51,6 +52,7 @@ export class SalesService {
     assertNoDuplicates(productIds, 'items');
     await requireWarehouse(this.tenant.db, input.warehouseId);
     await requireProducts(this.tenant.db, productIds, { activeOnly: true });
+    const quantities = await toBaseQuantities(this.tenant.db, input.items.map((i) => ({ ...i, quantity: i.quantityOrdered })), 'items');
 
     const orderId = await this.audit.track(
       { action: 'sales.order.create', entityType: 'SalesOrder', metadata: { warehouseId: input.warehouseId, lines: input.items.length } },
@@ -73,11 +75,11 @@ export class SalesService {
             },
           });
           await tx.salesOrderItem.createMany({
-            data: input.items.map((item) => ({
+            data: input.items.map((item, i) => ({
               organizationId,
               salesOrderId: order.id,
               productId: item.productId,
-              quantityOrdered: item.quantityOrdered,
+              quantityOrdered: quantities[i]!,
               unitPrice: item.unitPrice,
             })),
           });

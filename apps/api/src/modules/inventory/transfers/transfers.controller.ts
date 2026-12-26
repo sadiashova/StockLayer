@@ -5,11 +5,13 @@ import { CurrentAuth, RequirePermissions } from '../../../core/auth/access.decor
 import type { AuthContext } from '../../../core/context/request-context.js';
 import { IdParam } from '../../../core/validation/id-param.pipe.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
+import { unitName } from '../products/units.js';
 import { TransfersService } from './transfers.service.js';
 
 const transferItemSchema = z.object({
   productId: z.string().uuid(),
   quantityRequested: z.number().positive(),
+  unit: unitName,
 });
 
 const createTransferSchema = z.object({

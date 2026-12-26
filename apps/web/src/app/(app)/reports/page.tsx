@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import type { SubscriptionUsageReport, UserActivityRow } from "@stocklayer/shared";
+import type { PermissionKey, SubscriptionUsageReport, UserActivityRow } from "@stocklayer/shared";
+import Link from "next/link";
 import { ExportButton } from "@/components/export-button";
 import { Badge, Card, CardHeader, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { TextField } from "@/components/ui/form";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { formatDateTime } from "@/lib/format";
+import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
 /** YYYY-MM-DD in Asia/Dhaka. */
@@ -15,9 +17,15 @@ function dhakaDate(offsetDays = 0): string {
   return new Date(Date.now() + 6 * 3600_000 + offsetDays * 86_400_000).toISOString().slice(0, 10);
 }
 
+const BUSINESS: { href: string; title: string; text: string; permission: PermissionKey }[] = [
+  { href: "/inventory/reports", title: "Inventory reports", text: "Inventory summary, sales, expiry and near expiry", permission: "inventory.read" },
+  { href: "/procurement/finance", title: "Valuation & profit", text: "Stock value (FIFO and WAC), revenue, COGS and gross profit", permission: "finance.read" },
+];
+
 const LABELS: Record<string, string> = { users: "Users", warehouses: "Warehouses", products: "Products" };
 
 export default function ReportsPage() {
+  const { can } = useSession();
   const [from, setFrom] = useState(dhakaDate(-29));
   const [to, setTo] = useState(dhakaDate());
   const valid = Boolean(from && to && from <= to);
@@ -36,7 +44,20 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" description="User activity and subscription usage. Stock value and profit are on the Finance page; low stock and reorder are under Procurement." />
+      <PageHeader title="Reports" description="Business reports, user activity and subscription usage. Every report can be downloaded as CSV." />
+      <Card className="mb-6">
+        <CardHeader title="Business reports" />
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {BUSINESS.filter((b) => can(b.permission)).map((b) => (
+            <li key={b.href}>
+              <Link href={b.href} className="block rounded-lg border border-border p-4 hover:bg-surface-2">
+                <span className="font-medium">{b.title}</span>
+                <span className="mt-1 block text-sm text-muted">{b.text}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
       <Card>
         <CardHeader title="User activity" description="Logins, failed logins and actions per user (days in Asia/Dhaka)." />
         <DataTable

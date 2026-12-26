@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { Errors } from '../../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId } from '../../../core/tenancy/tenant-prisma.service.js';
+import { toBaseQuantities } from '../products/units.js';
 import { lockDocument, lockProducts, round4 } from '../stock/locks.js';
 import { assertNoDuplicates, requireProducts, requireWarehouse } from '../stock/refs.js';
 import { StockService } from '../stock/stock.service.js';
@@ -59,6 +60,7 @@ export class TransfersService {
     await requireWarehouse(this.tenant.db, input.fromWarehouseId, 'Source warehouse');
     await requireWarehouse(this.tenant.db, input.toWarehouseId, 'Destination warehouse');
     await requireProducts(this.tenant.db, productIds);
+    const quantities = await toBaseQuantities(this.tenant.db, input.items.map((i) => ({ ...i, quantity: i.quantityRequested })), 'items');
     const organizationId = currentOrganizationId();
 
     const id = await this.audit.track(
@@ -76,11 +78,11 @@ export class TransfersService {
             },
           });
           await tx.transferItem.createMany({
-            data: input.items.map((item) => ({
+            data: input.items.map((item, i) => ({
               organizationId,
               transferId: transfer.id,
               productId: item.productId,
-              quantityRequested: item.quantityRequested,
+              quantityRequested: quantities[i]!,
             })),
           });
           return transfer.id;

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { Errors } from '../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId } from '../../core/tenancy/tenant-prisma.service.js';
+import { toBaseQuantities } from '../inventory/products/units.js';
 import { lockDocument, lockProducts, nextDocumentNumber, round4 } from '../inventory/stock/locks.js';
 import { assertNoDuplicates, requireProducts, requireWarehouse } from '../inventory/stock/refs.js';
 import { StockService } from '../inventory/stock/stock.service.js';
@@ -233,7 +234,7 @@ export class ProcurementService {
       include: {
         supplier: { select: { id: true, name: true } },
         warehouse: { select: { id: true, name: true } },
-        items: { include: { product: { select: { id: true, sku: true, name: true, unitLabel: true, hasExpiry: true, hasBatch: true } } } },
+        items: { include: { product: { select: { id: true, sku: true, name: true, unitLabel: true, hasExpiry: true, hasBatch: true, units: { select: { name: true, factor: true }, orderBy: { factor: 'asc' } } } } } },
         grns: { orderBy: { receivedAt: 'desc' }, include: { costLayers: { select: { productId: true, receivedQty: true, unitCost: true } } } },
       },
     });
@@ -250,6 +251,7 @@ export class ProcurementService {
     if (!supplier || !supplier.isActive) throw Errors.notFound('Supplier');
     await requireWarehouse(this.tenant.db, input.warehouseId);
     await requireProducts(this.tenant.db, productIds, { activeOnly: true });
+    const quantities = await toBaseQuantities(this.tenant.db, input.items.map((i) => ({ ...i, quantity: i.orderedQty })), 'items');
 
     const id = await this.audit.track(
       { action: 'purchase_order.create', entityType: 'PurchaseOrder', metadata: { supplierId: input.supplierId } },
@@ -275,11 +277,11 @@ export class ProcurementService {
             },
           });
           await tx.purchaseOrderItem.createMany({
-            data: input.items.map((item) => ({
+            data: input.items.map((item, i) => ({
               organizationId,
               purchaseOrderId: po.id,
               productId: item.productId,
-              orderedQty: item.orderedQty,
+              orderedQty: quantities[i]!,
               unitCost: item.unitCost,
             })),
           });
@@ -322,8 +324,10 @@ export class ProcurementService {
    * Only the quantity received now is added to stock (BB-05). A second request for the
    * same PO waits for the first (row lock) and is checked against the new numbers.
    */
-  async commitGrnReceipt(poId: string, input: ReceiveGrnInput, actorUserId: string): Promise<CommitGrnReceiptResult> {
+  async commitGrnReceipt(poId: string, body: ReceiveGrnInput, actorUserId: string): Promise<CommitGrnReceiptResult> {
     const organizationId = currentOrganizationId();
+    const quantities = await toBaseQuantities(this.tenant.db, body.lines.map((l) => ({ ...l, quantity: l.receiveNowQty })), 'lines');
+    const input = { ...body, lines: body.lines.map((l, i) => ({ ...l, receiveNowQty: quantities[i]! })) };
     const receivedAt = input.receivedAt ?? new Date();
     if (receivedAt.getTime() > Date.now() + 5 * 60_000) throw Errors.validation({ receivedAt: 'The receipt date cannot be in the future.' });
 
