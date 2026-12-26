@@ -1,4 +1,7 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../core/prisma/prisma.service.js';
+import { CostingService } from './costing.service.js';
+import type { PrismaClient } from '../../generated/prisma/client.js';
 
 export type PoStatus = 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED';
 
@@ -58,6 +61,23 @@ export interface PlanGrnReceiptParams {
   poLines: PoLineInput[];
   receipt: GrnReceiptInput;
 }
+
+export interface CommitGrnReceiptParams {
+  organizationId: string;
+  poId: string;
+  receipt: GrnReceiptInput;
+}
+
+export interface CommitGrnReceiptResult {
+  grnId: string;
+  grnNumber: string;
+  updatedPoStatus: PoStatus;
+  updatedLines: GrnProcessResult['updatedLines'];
+  stockLedgerPayloads: GrnProcessResult['stockLedgerPayloads'];
+}
+
+// The transaction client type Prisma exposes inside $transaction callbacks.
+type TxClient = Omit<PrismaClient, '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'>;
 
 export function derivePoStatus(lines: PoLineInput[]): PoStatus {
   if (lines.length === 0) return 'DRAFT';
@@ -138,11 +158,130 @@ export function planGrnReceipt(params: PlanGrnReceiptParams): GrnProcessResult {
 
 @Injectable()
 export class ProcurementService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly costing: CostingService,
+  ) {}
+
   derivePoStatus(lines: PoLineInput[]): PoStatus {
     return derivePoStatus(lines);
   }
 
   planGrnReceipt(params: PlanGrnReceiptParams): GrnProcessResult {
     return planGrnReceipt(params);
+  }
+
+  /**
+   * Persists a GRN receipt inside a single Prisma $transaction:
+   *
+   *  1. Fetches the PO + its items — always scoped by organizationId.
+   *  2. Runs planGrnReceipt (pure validation/calculation).
+   *  3. Inside the transaction:
+   *     a. Creates the GoodsReceiptNote (organizationId-scoped).
+   *     b. Updates each PurchaseOrderItem's receivedQty (organizationId-scoped).
+   *     c. Updates the PurchaseOrder status (organizationId-scoped).
+   *     d. Bulk-creates CostLayer rows (each carries organizationId).
+   *
+   * Returns identifiers and payloads the caller needs; does NOT write to the
+   * stock ledger — that belongs to the inventory module.
+   */
+  async commitGrnReceipt(params: CommitGrnReceiptParams): Promise<CommitGrnReceiptResult> {
+    const { organizationId, poId, receipt } = params;
+
+    // 1. Load PO — organizationId in where prevents cross-tenant reads.
+    const po = await this.db.purchaseOrder.findUnique({
+      where: { id: poId, organizationId },
+      include: {
+        items: {
+          where: { organizationId },
+        },
+      },
+    });
+
+    if (!po) {
+      throw new NotFoundException(`PurchaseOrder ${poId} not found`);
+    }
+
+    if (po.status === 'COMPLETED' || po.status === 'CANCELLED') {
+      throw new BadRequestException(
+        `PurchaseOrder ${po.poNumber} is ${po.status} and cannot receive goods`,
+      );
+    }
+
+    // 2. Plan — pure logic, no DB side-effects.
+    const poLines: PoLineInput[] = po.items.map((item) => ({
+      productId: item.productId,
+      orderedQty: Number(item.orderedQty),
+      receivedQty: Number(item.receivedQty),
+      unitCost: Number(item.unitCost),
+    }));
+
+    // $transaction gives us the grnId before we write CostLayers so we use a
+    // placeholder id; the actual id comes back from Prisma after the create.
+    // We therefore run planGrnReceipt inside the callback once we have grnId.
+    return this.db.$transaction(async (tx: TxClient) => {
+      // 3a. Create GRN — organizationId is explicit in data.
+      const grn = await tx.goodsReceiptNote.create({
+        data: {
+          organizationId,
+          grnNumber: receipt.grnNumber,
+          purchaseOrderId: po.id,
+          warehouseId: receipt.warehouseId,
+          receivedAt: receipt.receivedAt,
+        },
+      });
+
+      // 2 (deferred). Now we have the real grnId.
+      const plan = planGrnReceipt({
+        organizationId,
+        grnId: grn.id,
+        poLines,
+        receipt,
+      });
+
+      // 3b. Update each PurchaseOrderItem.receivedQty — organizationId-scoped.
+      await Promise.all(
+        plan.updatedLines.map((line) =>
+          tx.purchaseOrderItem.updateMany({
+            where: {
+              organizationId,
+              purchaseOrderId: po.id,
+              productId: line.productId,
+            },
+            data: {
+              receivedQty: line.newReceivedQty,
+            },
+          }),
+        ),
+      );
+
+      // 3c. Update PurchaseOrder status — organizationId in where.
+      await tx.purchaseOrder.update({
+        where: { id: po.id, organizationId },
+        data: { status: plan.updatedPoStatus },
+      });
+
+      // 3d. Bulk-create CostLayers — organizationId on every record.
+      await tx.costLayer.createMany({
+        data: plan.costLayersToCreate.map((layer) => ({
+          organizationId: layer.organizationId,
+          productId: layer.productId,
+          warehouseId: layer.warehouseId,
+          grnId: grn.id,
+          receivedQty: layer.receivedQty,
+          remainingQty: layer.remainingQty,
+          unitCost: layer.unitCost,
+          receivedAt: layer.receivedAt,
+        })),
+      });
+
+      return {
+        grnId: grn.id,
+        grnNumber: grn.grnNumber,
+        updatedPoStatus: plan.updatedPoStatus,
+        updatedLines: plan.updatedLines,
+        stockLedgerPayloads: plan.stockLedgerPayloads,
+      };
+    });
   }
 }
