@@ -35,7 +35,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" description="User activity and subscription usage. Inventory and profit reports come with Members 2 and 3." />
+      <PageHeader title="Reports" description="User activity and subscription usage. Stock value and profit are on the Finance page; low stock and reorder are under Procurement." />
       <Card>
         <CardHeader title="User activity" description="Logins, failed logins and actions per user (days in Asia/Dhaka)." />
         <DataTable
