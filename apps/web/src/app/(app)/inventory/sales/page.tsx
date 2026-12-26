@@ -1,0 +1,411 @@
+"use client";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Badge, Card, PageHeader } from "@/components/ui/card";
+import { DataTable, type Column } from "@/components/ui/data-table";
+import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
+import { TextField, SelectField } from "@/components/ui/form";
+import { Alert } from "@/components/ui/alert";
+import { useToast } from "@/components/ui/toast";
+import { api, ApiError } from "@/lib/api";
+import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/use-api";
+import { formatDateTime } from "@/lib/format";
+
+type SalesOrderRow = {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  status: string;
+  warehouse: { id: string; name: string };
+  _count: { items: number };
+  createdAt: string;
+};
+
+type SalesOrderDetail = SalesOrderRow & {
+  items: {
+    id: string;
+    quantityOrdered: string;
+    quantityReserved: string;
+    quantityDispatched: string;
+    unitPrice: string;
+    status: string;
+    product: { id: string; sku: string; name: string; unitLabel: string };
+  }[];
+};
+
+type WarehouseOption = { id: string; name: string; code: string };
+type ProductOption = { id: string; sku: string; name: string };
+
+const statusTone = {
+  DRAFT: "warning",
+  CONFIRMED: "info",
+  PARTIALLY_FULFILLED: "warning",
+  FULFILLED: "success",
+  CANCELLED: "danger",
+} as const;
+
+type OrderItem = { productId: string; quantityOrdered: string; unitPrice: string };
+
+export default function SalesPage() {
+  const { can } = useSession();
+  const toast = useToast();
+
+  const orders = useApi<SalesOrderRow[]>("/inventory/sales");
+  const warehouses = useApi<WarehouseOption[]>("/inventory/warehouses");
+
+  const [creating, setCreating] = useState(false);
+  const [fulfilling, setFulfilling] = useState<SalesOrderDetail | null>(null);
+  const [cancelling, setCancelling] = useState<SalesOrderRow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const warehouseOptions = (warehouses.data ?? []).map((w) => ({
+    value: w.id,
+    label: `${w.name} (${w.code})`,
+  }));
+
+  async function cancelOrder() {
+    if (!cancelling) return;
+    setBusy(true); setActionError(null);
+    try {
+      await api(`/inventory/sales/${cancelling.id}/cancel`, { method: "PATCH" });
+      toast(`Order ${cancelling.orderNumber} cancelled.`);
+      setCancelling(null);
+      orders.reload();
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally { setBusy(false); }
+  }
+
+  async function openFulfill(row: SalesOrderRow) {
+    try {
+      const detail = await api<SalesOrderDetail>(`/inventory/sales/${row.id}`);
+      setFulfilling(detail);
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : "Could not load order.", "danger");
+    }
+  }
+
+  const columns: Column<SalesOrderRow>[] = [
+    {
+      key: "orderNumber",
+      header: "Order #",
+      render: (o) => <span className="font-mono text-xs font-medium">{o.orderNumber}</span>,
+    },
+    {
+      key: "customer",
+      header: "Customer",
+      render: (o) => o.customerName || "—",
+    },
+    {
+      key: "warehouse",
+      header: "Warehouse",
+      render: (o) => o.warehouse.name,
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (o) => (
+        <Badge tone={statusTone[o.status as keyof typeof statusTone] ?? "warning"}>
+          {o.status.replace(/_/g, " ")}
+        </Badge>
+      ),
+    },
+    { key: "items", header: "Items", render: (o) => o._count.items },
+    { key: "createdAt", header: "Created", render: (o) => formatDateTime(o.createdAt) },
+    {
+      key: "actions",
+      header: "Actions",
+      className: "text-right",
+      render: (o) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          {(o.status === "CONFIRMED" || o.status === "PARTIALLY_FULFILLED") && can("sales.manage") && (
+            <Button size="sm" variant="secondary" onClick={() => void openFulfill(o)}>
+              Fulfill
+            </Button>
+          )}
+          {(o.status === "CONFIRMED" || o.status === "DRAFT") && can("sales.manage") && (
+            <Button size="sm" variant="ghost" onClick={() => setCancelling(o)}>
+              Cancel
+            </Button>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title="Sales Orders"
+        description="Create and fulfill customer orders."
+        actions={
+          can("sales.manage") ? (
+            <Button onClick={() => setCreating(true)}>New order</Button>
+          ) : undefined
+        }
+      />
+      <Card>
+        <DataTable
+          caption="Sales orders"
+          columns={columns}
+          rows={orders.data}
+          rowKey={(o) => o.id}
+          loading={orders.loading}
+          error={orders.error}
+          onRetry={orders.reload}
+          emptyTitle="No sales orders yet"
+          emptyMessage="Create a sales order to reserve and dispatch stock."
+          emptyAction={
+            can("sales.manage") ? (
+              <Button size="sm" onClick={() => setCreating(true)}>New order</Button>
+            ) : undefined
+          }
+        />
+      </Card>
+
+      {creating && (
+        <CreateSalesOrderDialog
+          warehouseOptions={warehouseOptions}
+          onClose={() => setCreating(false)}
+          onSaved={() => {
+            setCreating(false);
+            orders.reload();
+            toast("Sales order created and stock reserved.");
+          }}
+        />
+      )}
+
+      {fulfilling && (
+        <FulfillOrderDialog
+          order={fulfilling}
+          onClose={() => setFulfilling(null)}
+          onSaved={() => {
+            setFulfilling(null);
+            orders.reload();
+            toast("Fulfillment recorded.");
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={cancelling !== null}
+        title={`Cancel order ${cancelling?.orderNumber ?? ""}?`}
+        message="Reserved stock will be released back to available."
+        confirmLabel="Cancel order"
+        tone="danger"
+        busy={busy}
+        error={actionError}
+        onConfirm={() => void cancelOrder()}
+        onCancel={() => { setCancelling(null); setActionError(null); }}
+      />
+    </>
+  );
+}
+
+function CreateSalesOrderDialog({
+  warehouseOptions,
+  onClose,
+  onSaved,
+}: {
+  warehouseOptions: { value: string; label: string }[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const products = useApi<{ items: ProductOption[] }>("/inventory/products", { pageSize: 200 });
+  const productOptions = (products.data?.items ?? []).map((p) => ({
+    value: p.id,
+    label: `${p.sku} — ${p.name}`,
+  }));
+
+  const [warehouseId, setWarehouseId] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [items, setItems] = useState<OrderItem[]>([{ productId: "", quantityOrdered: "", unitPrice: "" }]);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  function updateItem(i: number, field: keyof OrderItem, value: string) {
+    setItems((prev) => prev.map((item, idx) => (idx === i ? { ...item, [field]: value } : item)));
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!warehouseId) { setError("Warehouse is required."); return; }
+    const validItems = items.filter(
+      (it) => it.productId && parseFloat(it.quantityOrdered) > 0 && parseFloat(it.unitPrice) >= 0,
+    );
+    if (!validItems.length) { setError("Add at least one item with a positive quantity and price."); return; }
+    setBusy(true); setError(null);
+    try {
+      await api("/inventory/sales", {
+        method: "POST",
+        body: {
+          warehouseId,
+          customerName: customerName || undefined,
+          note: note || undefined,
+          items: validItems.map((it) => ({
+            productId: it.productId,
+            quantityOrdered: parseFloat(it.quantityOrdered),
+            unitPrice: parseFloat(it.unitPrice),
+          })),
+        },
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title="New sales order">
+      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        <SelectField
+          label="Warehouse"
+          value={warehouseId}
+          onChange={(e) => setWarehouseId(e.target.value)}
+          placeholder="Select warehouse"
+          options={warehouseOptions}
+          required
+        />
+        <TextField
+          label="Customer name"
+          value={customerName}
+          onChange={(e) => setCustomerName(e.target.value)}
+          data-autofocus
+        />
+        <div className="flex flex-col gap-2">
+          <p className="text-sm font-medium">Order items</p>
+          {items.map((item, i) => (
+            <div key={i} className="flex gap-2 items-end">
+              <div className="flex-1">
+                <SelectField
+                  label={i === 0 ? "Product" : ""}
+                  value={item.productId}
+                  onChange={(e) => updateItem(i, "productId", e.target.value)}
+                  placeholder="Select product"
+                  options={productOptions}
+                />
+              </div>
+              <div className="w-24">
+                <TextField
+                  label={i === 0 ? "Qty" : ""}
+                  type="number"
+                  value={item.quantityOrdered}
+                  onChange={(e) => updateItem(i, "quantityOrdered", e.target.value)}
+                />
+              </div>
+              <div className="w-28">
+                <TextField
+                  label={i === 0 ? "Unit price" : ""}
+                  type="number"
+                  value={item.unitPrice}
+                  onChange={(e) => updateItem(i, "unitPrice", e.target.value)}
+                />
+              </div>
+              {items.length > 1 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
+                >
+                  ✕
+                </Button>
+              )}
+            </div>
+          ))}
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={() => setItems((prev) => [...prev, { productId: "", quantityOrdered: "", unitPrice: "" }])}
+          >
+            + Add item
+          </Button>
+        </div>
+        <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={busy}>Create order</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function FulfillOrderDialog({
+  order,
+  onClose,
+  onSaved,
+}: {
+  order: SalesOrderDetail;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [dispatched, setDispatched] = useState<Record<string, string>>(
+    Object.fromEntries(order.items.map((i) => [i.id, ""])),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      await api(`/inventory/sales/${order.id}/fulfill`, {
+        method: "PATCH",
+        body: {
+          items: order.items
+            .filter((item) => parseFloat(dispatched[item.id] ?? "0") > 0)
+            .map((item) => ({
+              salesOrderItemId: item.id,
+              quantityDispatched: parseFloat(dispatched[item.id] ?? "0"),
+            })),
+        },
+      });
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong.");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <Dialog open onClose={onClose} title={`Fulfill order ${order.orderNumber}`} description="Enter the quantity dispatched for each item.">
+      <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+        {error && <Alert tone="danger">{error}</Alert>}
+        {order.items.map((item) => {
+          const remaining = Number(item.quantityReserved) - Number(item.quantityDispatched);
+          return (
+            <div key={item.id} className="rounded-lg border border-border p-3 flex flex-col gap-2">
+              <p className="font-medium text-sm">
+                {item.product.name}{" "}
+                <span className="text-xs text-muted font-mono">{item.product.sku}</span>
+              </p>
+              <p className="text-xs text-muted">
+                Ordered: {Number(item.quantityOrdered).toLocaleString()} ·
+                Reserved: {Number(item.quantityReserved).toLocaleString()} ·
+                Already dispatched: {Number(item.quantityDispatched).toLocaleString()} ·
+                Remaining: {remaining.toLocaleString()} {item.product.unitLabel}
+              </p>
+              <TextField
+                label={`Dispatch quantity (max ${remaining})`}
+                type="number"
+                value={dispatched[item.id] ?? ""}
+                onChange={(e) =>
+                  setDispatched((prev) => ({ ...prev, [item.id]: e.target.value }))
+                }
+              />
+            </div>
+          );
+        })}
+        <div className="flex justify-end gap-2 pt-2">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={busy}>Record dispatch</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

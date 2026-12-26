@@ -16,7 +16,22 @@ export const TENANT_MODELS: ReadonlySet<string> = new Set([
   'Subscription',
   'AuditLog',
   'ApprovalRequest',
-  // Member 2: add inventory models here
+  // Member 2: inventory
+  'Category',
+  'Product',
+  'ProductBatch',
+  'Warehouse',
+  'WarehouseBin',
+  'StockBalance',
+  'StockMovement',
+  'StockTransfer',
+  'TransferItem',
+  'SalesOrder',
+  'SalesOrderItem',
+  'ProductReturn',
+  'ReturnItem',
+  'StockReconciliation',
+  'ReconciliationLine',
   // Member 3: add procurement/finance models here
   // Test-only stand-in model used by the plan-limit tests (exists only in the test database):
 ]);
