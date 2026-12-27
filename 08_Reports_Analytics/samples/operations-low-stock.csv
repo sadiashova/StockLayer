@@ -1,0 +1,12 @@
+Report,Low stock
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filters,none
+Note,"Available stock at or below the minimum. A limit set for a warehouse counts for that warehouse alone; the product's own limits count for all other warehouses together."
+Note,Suggested order = maximum - (available + coming). Coming = ordered from suppliers + in transit. Reserved units are already left out of available.
+
+SKU,Product,Warehouse,Available,Reserved,Minimum,Maximum,Below minimum by,Coming,Suggested order,Unit,Estimated cost
+RICE-25KG,Miniket rice 25 kg,All warehouses,50,0,60,300,10,0,250,bag,27500
+SUGAR-1KG,Sugar 1 kg,All warehouses,25,5,40,200,15,0,175,pack,19250
+Total,,,,,,,,,,,46750

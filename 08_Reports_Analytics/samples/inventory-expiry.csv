@@ -1,0 +1,11 @@
+Report,Expiry and near expiry
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Filter: Near expiry,within 30 days
+Filter: Show,Expired and near expiry
+Note,"Quantity = units still on the shelf (available + reserved). Expired stock cannot be reserved, sold or transferred; remove it with a stock adjustment."
+
+Status,SKU,Product,Batch,Warehouse,Quantity,Unit,Expires,Days left
+Near expiry,MILK-1L,UHT milk 1 L,FD-2612-A,Tejgaon Main Warehouse,40,carton,2027-01-21,25

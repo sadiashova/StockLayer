@@ -1,3 +1,301 @@
 // Member 3: suppliers, purchase orders, GRN, cost layers (FIFO/WAC), finance, intelligence.
 // Rule: every tenant-owned model needs `organizationId String` + a relation to Organization,
 // and an index that starts with organizationId. Use Decimal for money. See docs/FOR_TEAMMATES.md.
+//
+// Integration (2026-12-26): ids are UUIDs like the rest of the API, the relations to
+// Organization / Product / Warehouse are active, and two finance tables were added:
+// CostLayerConsumption (which layer paid for which issue) and CogsEntry (revenue and COGS per dispatch).
+
+enum PoStatus {
+  DRAFT
+  ISSUED
+  PARTIAL
+  COMPLETED
+  CANCELLED
+}
+
+/// Where a cost layer came from.
+enum CostLayerSource {
+  GRN          // goods received from a supplier
+  TRANSFER_IN  // moved from another warehouse (keeps the original cost and date)
+  RETURN       // customer return put back on the shelf (cost it was sold for)
+  ADJUSTMENT   // manual stock increase or count surplus (current average cost)
+}
+
+/// Why stock left a cost layer.
+enum CostConsumptionReason {
+  SALE
+  TRANSFER_OUT
+  ADJUSTMENT
+  PURCHASE_RETURN
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  MOBILE_BANKING
+}
+
+enum CogsEntryKind {
+  SALE
+  RETURN
+}
+
+model Supplier {
+  id             String          @id @default(uuid())
+  organizationId String
+  name           String
+  contactName    String?
+  email          String?
+  phone          String?
+  address        String?
+  isActive       Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
+  payments       SupplierPayment[]
+  returns        PurchaseReturn[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model PurchaseOrder {
+  id             String              @id @default(uuid())
+  organizationId String
+  poNumber       String
+  supplierId     String
+  warehouseId    String
+  status         PoStatus            @default(DRAFT)
+  expectedAt     DateTime?
+  note           String?
+  createdById    String?
+  /// Tax rate of the organization when the order was created; later changes do not touch it (D95).
+  taxRatePercent Decimal             @default(0) @db.Decimal(5, 2)
+  /// Tax on the subtotal of the ordered lines. The prices of the lines are without tax.
+  taxAmount      Decimal             @default(0) @db.Decimal(20, 2)
+  issuedAt       DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse      Warehouse           @relation(fields: [warehouseId], references: [id])
+  supplier       Supplier            @relation(fields: [supplierId], references: [id])
+  items          PurchaseOrderItem[]
+  grns           GoodsReceiptNote[]
+
+  @@unique([organizationId, poNumber])
+  @@index([organizationId, warehouseId])
+  @@index([organizationId, status])
+}
+
+model PurchaseOrderItem {
+  id              String        @id @default(uuid())
+  organizationId  String
+  purchaseOrderId String
+  productId       String
+  orderedQty      Decimal       @db.Decimal(14, 4)
+  receivedQty     Decimal       @default(0) @db.Decimal(14, 4)
+  unitCost        Decimal       @db.Decimal(14, 4)
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product         Product       @relation(fields: [productId], references: [id])
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+
+  @@unique([purchaseOrderId, productId])
+  @@index([organizationId, productId])
+}
+
+model GoodsReceiptNote {
+  id              String        @id @default(uuid())
+  organizationId  String
+  grnNumber       String
+  purchaseOrderId String
+  warehouseId     String
+  receivedAt      DateTime      @default(now())
+  createdById     String?
+  note            String?
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  warehouse       Warehouse     @relation(fields: [warehouseId], references: [id])
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  costLayers      CostLayer[]
+  returns         PurchaseReturn[]
+
+  @@unique([organizationId, grnNumber])
+  @@index([organizationId, warehouseId])
+}
+
+/// FIFO cost layer. For every product and warehouse:
+/// sum(remainingQty) == AVAILABLE + RESERVED stock (tested).
+model CostLayer {
+  id             String            @id @default(uuid())
+  organizationId String
+  productId      String
+  warehouseId    String
+  grnId          String?
+  source         CostLayerSource   @default(GRN)
+  /// Transfer item, return item or movement id that created the layer (null for GRN).
+  sourceRefId    String?
+  batchId        String?
+  /// Expired layers are skipped when stock is dispatched (BB-08).
+  expiresAt      DateTime?
+  receivedQty    Decimal           @db.Decimal(14, 4)
+  remainingQty   Decimal           @db.Decimal(14, 4)
+  unitCost       Decimal           @db.Decimal(14, 4)
+  /// Original receipt date; transfers and returns keep it so FIFO order stays right.
+  receivedAt     DateTime          @default(now())
+  createdAt      DateTime          @default(now())
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product           @relation(fields: [productId], references: [id])
+  warehouse      Warehouse         @relation(fields: [warehouseId], references: [id])
+  grn            GoodsReceiptNote? @relation(fields: [grnId], references: [id])
+  batch          ProductBatch?     @relation(fields: [batchId], references: [id], onDelete: SetNull)
+  consumptions   CostLayerConsumption[]
+  purchaseReturnItems PurchaseReturnItem[]
+
+  @@index([organizationId, productId, warehouseId, receivedAt])
+}
+
+/// One slice of a cost layer used by a sale, a transfer or a stock decrease.
+/// `restoredQty` counts units that came back (transfer received, customer return restocked).
+model CostLayerConsumption {
+  id             String                @id @default(uuid())
+  organizationId String
+  costLayerId    String
+  productId      String
+  warehouseId    String
+  reason         CostConsumptionReason
+  /// SalesOrderItem id (SALE), TransferItem id (TRANSFER_OUT), StockMovement id (ADJUSTMENT)
+  /// or PurchaseReturn id (PURCHASE_RETURN).
+  referenceId    String
+  quantity       Decimal               @db.Decimal(14, 4)
+  restoredQty    Decimal               @default(0) @db.Decimal(14, 4)
+  unitCost       Decimal               @db.Decimal(14, 4)
+  createdAt      DateTime              @default(now())
+
+  organization   Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  costLayer      CostLayer             @relation(fields: [costLayerId], references: [id])
+  product        Product               @relation(fields: [productId], references: [id])
+  warehouse      Warehouse             @relation(fields: [warehouseId], references: [id])
+
+  @@index([organizationId, reason, referenceId])
+  @@index([costLayerId])
+}
+
+/// Revenue and cost of goods sold per dispatch (SALE) or customer return (RETURN, negative values).
+/// fifoCost comes from the consumed layers; wacCost = quantity x average cost at that moment.
+model CogsEntry {
+  id               String         @id @default(uuid())
+  organizationId   String
+  kind             CogsEntryKind
+  salesOrderId     String
+  salesOrderItemId String
+  productId        String
+  warehouseId      String
+  quantity         Decimal        @db.Decimal(14, 4)
+  revenue          Decimal        @db.Decimal(16, 4)
+  fifoCost         Decimal        @db.Decimal(16, 4)
+  wacCost          Decimal        @db.Decimal(16, 4)
+  createdAt        DateTime       @default(now())
+
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salesOrder       SalesOrder     @relation(fields: [salesOrderId], references: [id])
+  salesOrderItem   SalesOrderItem @relation(fields: [salesOrderItemId], references: [id])
+  product          Product        @relation(fields: [productId], references: [id])
+  warehouse        Warehouse      @relation(fields: [warehouseId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, productId])
+}
+
+model ReorderRule {
+  id             String       @id @default(uuid())
+  organizationId String
+  productId      String
+  warehouseId    String
+  minStock       Decimal      @db.Decimal(14, 4)
+  maxStock       Decimal      @db.Decimal(14, 4)
+  updatedAt      DateTime     @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product      @relation(fields: [productId], references: [id])
+  warehouse      Warehouse    @relation(fields: [warehouseId], references: [id])
+
+  @@unique([organizationId, productId, warehouseId])
+  @@index([organizationId, warehouseId])
+}
+
+/// Money paid to a supplier. What is owed is never stored; it is calculated:
+/// goods received - goods sent back - payments that are not voided.
+/// A wrong payment is voided with a reason, never edited or deleted.
+model SupplierPayment {
+  id             String        @id @default(uuid())
+  organizationId String
+  paymentNumber  String
+  supplierId     String
+  amount         Decimal       @db.Decimal(16, 2)
+  method         PaymentMethod
+  /// Cheque number, bank reference or transaction id.
+  reference      String?
+  paidAt         DateTime
+  note           String?
+  createdById    String?
+  createdAt      DateTime      @default(now())
+  voidedAt       DateTime?
+  voidedById     String?
+  voidReason     String?
+
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier       Supplier      @relation(fields: [supplierId], references: [id])
+
+  @@unique([organizationId, paymentNumber])
+  @@index([organizationId, supplierId, paidAt])
+}
+
+/// Goods sent back to the supplier. Always points at the goods receipt they came with,
+/// so the units leave at the cost they were bought for.
+model PurchaseReturn {
+  id                 String               @id @default(uuid())
+  organizationId     String
+  returnNumber       String
+  supplierId         String
+  goodsReceiptNoteId String
+  warehouseId        String
+  reason             String
+  createdById        String?
+  createdAt          DateTime             @default(now())
+
+  organization       Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier           Supplier             @relation(fields: [supplierId], references: [id])
+  goodsReceiptNote   GoodsReceiptNote     @relation(fields: [goodsReceiptNoteId], references: [id])
+  warehouse          Warehouse            @relation(fields: [warehouseId], references: [id])
+  items              PurchaseReturnItem[]
+
+  @@unique([organizationId, returnNumber])
+  @@index([organizationId, supplierId])
+  @@index([goodsReceiptNoteId])
+}
+
+model PurchaseReturnItem {
+  id               String         @id @default(uuid())
+  organizationId   String
+  purchaseReturnId String
+  productId        String
+  costLayerId      String
+  quantity         Decimal        @db.Decimal(14, 4)
+  unitCost         Decimal        @db.Decimal(14, 4)
+
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseReturn   PurchaseReturn @relation(fields: [purchaseReturnId], references: [id], onDelete: Cascade)
+  product          Product        @relation(fields: [productId], references: [id])
+  costLayer        CostLayer      @relation(fields: [costLayerId], references: [id])
+
+  @@index([organizationId, purchaseReturnId])
+  @@index([costLayerId])
+}

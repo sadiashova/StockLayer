@@ -1,0 +1,11 @@
+Report,Sales by product
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Note,"Counts goods that were dispatched, on the day of dispatch (Asia/Dhaka). Customer returns are subtracted on the day they were inspected."
+
+Product,Orders,Units sold,Units returned,Sales,Returns,Net sales
+Miniket rice 25 kg (RICE-25KG),1,150,0,30000,0,30000
+Soybean oil 5 L (OIL-5L),1,10,0,8000,0,8000
+Total,2,,,38000,0,38000

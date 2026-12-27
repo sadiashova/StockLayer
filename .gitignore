@@ -16,8 +16,8 @@ next-env.d.ts
 
 # tests
 coverage/
-playwright-report/
-test-results/
+playwright-report*/
+test-results*/
 
 # generated Prisma client
 apps/api/src/generated/
@@ -27,3 +27,6 @@ apps/api/src/generated/
 *.pem
 *.log
 .vercel
+
+# Next.js build folder used by browser tests
+.next-test*/

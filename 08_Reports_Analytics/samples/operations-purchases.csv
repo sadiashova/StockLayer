@@ -1,0 +1,11 @@
+Report,Purchases by supplier
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Note,"Counts goods that were received, at their real cost, on the receipt date. Goods sent back are subtracted on the day they were sent."
+
+Supplier,Receipts,Units received,Goods received,Units sent back,Sent back,Net purchases
+Bengal Rice Mills,4,304,58880,0,0,58880
+Fresh Dairy Ltd,1,40,3600,0,0,3600
+Total,,,62480,,0,62480

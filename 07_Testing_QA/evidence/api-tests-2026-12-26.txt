@@ -1,0 +1,69 @@
+
+> test
+> npm run build:shared && npm run test -w @stocklayer/api
+
+
+> build:shared
+> npm run build -w @stocklayer/shared
+
+
+> @stocklayer/shared@0.0.1 build
+> tsc -p tsconfig.json
+
+
+> @stocklayer/api@0.0.1 test
+> vitest run
+
+
+ RUN  v5.1.2 C:/Projects/StockLayer/apps/api
+
+[Nest] 5392  - 12/26/2026, 11:17:13 PM   ERROR [Audit] Could not write audit log for "x": db down
+[Nest] 21628  - 12/26/2026, 11:17:14 PM   ERROR [AccessGuard] Route FakeController.fakeHandler has no access rule; request denied.
+
+ Test Files  18 passed (18)
+      Tests  205 passed (205)
+   Start at  23:17:10
+   Duration  4.60s (import 89%, tests 4%, transform 4%, worker 3%)
+
+    Isolate  18 workers spawned · ~465ms startup each (spawn + environment, per file)
+             at least ~731ms faster with isolate: false — reuses workers across files instead of one per file
+
+EXIT=0
+
+> test:e2e
+> npm run build:shared && npm run test:e2e -w @stocklayer/api
+
+
+> build:shared
+> npm run build -w @stocklayer/shared
+
+
+> @stocklayer/shared@0.0.1 build
+> tsc -p tsconfig.json
+
+
+> @stocklayer/api@0.0.1 test:e2e
+> vitest run --config ./vitest.config.e2e.ts
+
+
+ RUN  v5.1.2 C:/Projects/StockLayer/apps/api
+
+[Nest] 17984  - 12/26/2026, 11:17:41 PM   ERROR [Audit] Could not write audit log for "admin.organization.reactivate": 
+Invalid `this.prisma.auditLog.create()` invocation in
+C:/Projects/StockLayer/apps/api/src/core/audit/audit.service.ts:39:34
+
+  36 const store = RequestContext.store();
+  37 const auth = store?.auth;
+  38 try {
+→ 39   await this.prisma.auditLog.create(
+Foreign key constraint violated on the constraint: `AuditLog_organizationId_fkey`
+[Nest] 9828  - 12/26/2026, 11:18:57 PM   ERROR [Mail] Could not send "Verify your StockLayer email address" to m***@org.test: SMTP server down
+[Nest] 9828  - 12/26/2026, 11:18:57 PM   ERROR [Mail] Could not send "Reset your StockLayer password" to o***@dhakatraders.test: SMTP server down
+[Nest] 9828  - 12/26/2026, 11:18:57 PM   ERROR [Mail] Could not send "You are invited to Dhaka Traders Ltd on StockLayer" to i***@dhakatraders.test: SMTP server down
+
+ Test Files  10 passed (10)
+      Tests  116 passed (116)
+   Start at  23:17:24
+   Duration  98.41s (tests 59%, import 40%, transform 1%)
+
+EXIT=0

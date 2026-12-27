@@ -1,0 +1,16 @@
+Report,User activity
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: From,2026-12-01
+Filter: To,2026-12-31
+
+User,Email,Role,Status,Logins,Failed logins,Actions,Last active
+Ayesha Finance,finance@dhakatraders.test,Finance Officer,ACTIVE,0,0,0,
+Farhana Procurement,procurement@dhakatraders.test,Procurement Officer,ACTIVE,0,0,14,2026-12-27 03:44:27
+Imran Auditor,auditor@dhakatraders.test,Viewer / Auditor,ACTIVE,0,0,0,
+Karim Inventory,inventory@dhakatraders.test,Inventory Manager,ACTIVE,0,0,7,2026-12-27 03:44:27
+Nadia Admin,admin@dhakatraders.test,Organization Admin,ACTIVE,0,0,0,
+Rahim Owner,owner@dhakatraders.test,Organization Owner,ACTIVE,1,0,22,2026-12-27 03:44:32
+Sumon Warehouse,warehouse@dhakatraders.test,Warehouse Manager,ACTIVE,0,0,5,2026-12-27 03:44:27
+Tanvir Sales,sales@dhakatraders.test,Sales Manager,ACTIVE,0,0,5,2026-12-27 03:44:27

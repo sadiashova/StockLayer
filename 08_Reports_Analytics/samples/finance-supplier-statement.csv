@@ -1,0 +1,14 @@
+Report,Supplier statement: Bengal Rice Mills
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Supplier,Bengal Rice Mills
+Note,Owed = goods received - goods sent back - payments. A negative amount is a credit with the supplier. Void payments are shown but not counted.
+
+Date,Type,Number,Details,Goods,Paid / sent back,Owed after
+2026-08-29,Goods received,GRN-2026-00005,PO-2026-00005,1080,0,1080
+2026-12-07,Goods received,GRN-2026-00001,PO-2026-00001,10000,0,11080
+2026-12-17,Goods received,GRN-2026-00002,PO-2026-00002,12000,0,23080
+2026-12-19,Goods received,GRN-2026-00003,PO-2026-00003,35800,0,58880
+2026-12-27,Payment,PAY-2026-00001,"bank transfer, DEMO-TRX-001",0,20000,38880
+Total,,,,58880,20000,38880

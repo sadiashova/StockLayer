@@ -1,0 +1,15 @@
+# Never send secrets or local builds into an image.
+.env
+.env.*
+!.env.example
+**/node_modules
+**/dist
+**/.next
+**/.next-test
+**/coverage
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+apps/api/src/generated
+.git
+docs/*.pdf

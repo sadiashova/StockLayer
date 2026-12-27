@@ -1,0 +1,15 @@
+Report,Stock valuation (FIFO and WAC)
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filters,none
+Note,FIFO value = remaining cost layers x their cost. WAC value = quantity x weighted average cost. Quantity = available + reserved.
+
+SKU,Product,Warehouse,On hand,Unit,Average cost,FIFO value,WAC value,FIFO - WAC
+RICE-25KG,Miniket rice 25 kg,Tejgaon Main Warehouse,50,bag,110,6000,5500,500
+OIL-5L,Soybean oil 5 L,Mirpur Branch Store,10,bottle,650,6500,6500,0
+OIL-5L,Soybean oil 5 L,Tejgaon Main Warehouse,30,bottle,650,19500,19500,0
+SUGAR-1KG,Sugar 1 kg,Tejgaon Main Warehouse,30,pack,110,3300,3300,0
+MILK-1L,UHT milk 1 L,Tejgaon Main Warehouse,40,carton,90,3600,3600,0
+VERM-200G,Vermicelli 200 g,Tejgaon Main Warehouse,24,pack,45,1080,1080,0
+Total,,,184,,,39980,39480,500

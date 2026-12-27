@@ -1,0 +1,11 @@
+Report,Dead stock
+Organization,Dhaka Traders Ltd
+Generated at (Asia/Dhaka),2026-12-27 03:44:32
+Currency,BDT
+Filter: Warehouse,All
+Filter: No sale for,90 days
+Note,"Units that arrived before the period started, in a warehouse that dispatched none of that product during the period. An empty ""Last sale"" means never sold there."
+
+SKU,Product,Warehouse,Quantity,Unit,Value (FIFO),Last sale,Oldest receipt,Age in days
+VERM-200G,Vermicelli 200 g,Tejgaon Main Warehouse,24,pack,1080,,2026-08-29,120
+Total,,,,,1080,,,

@@ -1,0 +1,76 @@
+Command (from repo root): npm run test:cov:all   (= npm run test:cov:all -w @stocklayer/api)
+Tool: Vitest 5.1.2 + @vitest/coverage-v8, unit (*.spec.ts) + API e2e (*.e2e-spec.ts) against stocklayer_test
+Date: 2026-12-25
+
+ Test Files  24 passed (24)
+      Tests  263 passed (263)
+
+ % Coverage report from v8
+
+=============================== Coverage summary ===============================
+Statements   : 94.88% ( 1132/1193 )
+Branches     : 80.53% ( 695/863 )
+Functions    : 98.98% ( 293/296 )
+Lines        : 97.62% ( 1028/1053 )
+================================================================================
+-------------------|---------|----------|---------|---------|-------------------
+File               | % Stmts | % Branch | % Funcs | % Lines | Uncovered Line #s 
+-------------------|---------|----------|---------|---------|-------------------
+All files          |   94.88 |    80.53 |   98.98 |   97.62 |                   
+ src               |      70 |    66.66 |     100 |      70 |                   
+  app.setup.ts     |      70 |    66.66 |     100 |      70 | 25-35             
+ src/core/audit    |     100 |    96.66 |     100 |     100 |                   
+  audit.service.ts |     100 |    96.66 |     100 |     100 | 28                
+ src/core/auth     |   98.85 |    91.52 |     100 |   99.32 |                   
+  ...decorators.ts |   94.11 |       50 |     100 |     100 | 43                
+  guards.ts        |     100 |    94.54 |     100 |     100 | 36,77,130         
+  ...on.service.ts |   97.29 |    91.11 |     100 |   96.96 | 104               
+  ...en.service.ts |     100 |    83.33 |     100 |     100 | 18,42             
+ src/core/config   |     100 |    95.23 |     100 |     100 |                   
+  ...validation.ts |     100 |    95.23 |     100 |     100 | 32                
+ src/core/context  |     100 |     62.5 |     100 |     100 |                   
+  ...st-context.ts |     100 |     62.5 |     100 |     100 | 42-45             
+ src/core/errors   |   97.05 |    79.16 |     100 |   97.05 |                   
+  ...ons.filter.ts |   95.45 |    77.27 |     100 |   95.45 | 23                
+ src/core/limits   |   92.59 |    85.29 |     100 |     100 |                   
+  ...it.service.ts |   91.48 |    80.76 |     100 |     100 | 32,79,85,97-100   
+ src/core/mail     |   83.33 |       50 |     100 |      90 |                   
+  ...er.service.ts |   83.33 |       50 |     100 |      90 | 30                
+ src/core/prisma   |     100 |       50 |     100 |     100 |                   
+  ...ma.service.ts |     100 |       50 |     100 |     100 | 14                
+ src/core/tenancy  |   97.33 |    96.36 |   91.66 |     100 |                   
+  scope-args.ts    |   96.77 |    98.03 |    87.5 |     100 | 51                
+  ...ma.service.ts |     100 |       75 |     100 |     100 | 34                
+ src/health        |     100 |       75 |     100 |     100 |                   
+  ...controller.ts |     100 |       75 |     100 |     100 | 18                
+ ...atform/account |      91 |    65.62 |   96.42 |   93.47 |                   
+  ...controller.ts |     100 |       50 |     100 |     100 | 14-70             
+  ...nt.service.ts |   89.15 |    70.83 |      95 |      92 | 96-103,191        
+ ...platform/admin |   91.48 |    53.84 |    92.3 |    92.5 |                   
+  ...controller.ts |   91.48 |    53.84 |    92.3 |    92.5 | 135-136,142       
+ ...form/approvals |   91.22 |    73.68 |     100 |   98.92 |                   
+  ...controller.ts |     100 |       50 |     100 |     100 | 14-63             
+  ...ls.service.ts |   89.13 |    74.32 |     100 |   98.59 | 185               
+ ...platform/audit |     100 |    68.18 |     100 |     100 |                   
+  ...controller.ts |     100 |       70 |     100 |     100 | 17,28-29,33-38    
+  to-entry.ts      |     100 |       50 |     100 |     100 | 12                
+ .../platform/auth |   92.62 |     76.4 |     100 |   96.49 |                   
+  ...controller.ts |   94.59 |    57.14 |     100 |     100 | 20-105            
+  auth.service.ts  |   91.76 |       80 |     100 |   94.93 | 62-66             
+ ...form/dashboard |     100 |    93.33 |     100 |     100 |                   
+  ...controller.ts |     100 |    93.33 |     100 |     100 | 10                
+ ...orm/onboarding |   96.36 |     91.3 |     100 |   97.95 |                   
+  provision.ts     |      90 |       80 |     100 |   94.11 | 52                
+ ...m/organization |   94.44 |    66.66 |     100 |     100 |                   
+  ...controller.ts |   94.44 |    66.66 |     100 |     100 | 11,44             
+ ...atform/reports |     100 |     90.9 |     100 |     100 |                   
+  ...controller.ts |     100 |     90.9 |     100 |     100 | 15,52             
+ ...platform/roles |     100 |       50 |     100 |     100 |                   
+  ...controller.ts |     100 |       50 |     100 |     100 | 11                
+ ...m/subscription |   93.68 |    83.11 |     100 |   98.85 |                   
+  ...controller.ts |     100 |       50 |     100 |     100 | 9-39              
+  ...on.service.ts |   88.23 |    71.42 |     100 |   97.77 | 71                
+ ...platform/users |   95.89 |    76.06 |     100 |   97.69 |                   
+  ...controller.ts |     100 |       50 |     100 |     100 | 15-94             
+  users.service.ts |   94.49 |    78.31 |     100 |   96.84 | 157,162-163       
+-------------------|---------|----------|---------|---------|-------------------
