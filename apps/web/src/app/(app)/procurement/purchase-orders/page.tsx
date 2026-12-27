@@ -1,7 +1,9 @@
 "use client";
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { BaseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
+import { calculateOrderTotals, type OrderTaxResponse, type OrderTotals } from "@stocklayer/shared";
+import { OrderTotalsSummary, TotalCell } from "@/components/order-totals";
+import { BaseQuantity, baseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, PageHeader } from "@/components/ui/card";
@@ -28,7 +30,7 @@ type PoRow = {
   supplier: { id: string; name: string };
   warehouse: { id: string; name: string };
   items: { orderedQty: string; receivedQty: string; unitCost: string }[];
-};
+} & OrderTotals;
 
 type PoDetail = Omit<PoRow, "items"> & {
   note: string | null;
@@ -102,7 +104,7 @@ function PurchaseOrdersContent() {
         return <span className="tabular-nums">{n(received)} / {n(ordered)}</span>;
       },
     },
-    { key: "value", header: "Value", render: (r) => <span className="tabular-nums">{formatBdt(r.items.reduce((s, i) => s + Number(i.orderedQty) * Number(i.unitCost), 0))}</span> },
+    { key: "total", header: "Total", render: (r) => <TotalCell totals={r} /> },
     { key: "createdAt", header: "Created", render: (r) => formatDate(r.createdAt) },
     {
       key: "actions",
@@ -212,6 +214,12 @@ function CreatePoDialog({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  const tax = useApi<OrderTaxResponse>("/organization/order-tax");
+  const totals = calculateOrderTotals(
+    items.map((l) => ({ quantity: baseQuantity(l.product, l.unit, l.qty), unitPrice: Number(l.unitCost) || 0 })),
+    tax.data?.taxRatePercent ?? 0,
+  );
+
   const set = (i: number, patch: Partial<(typeof items)[number]>) => setItems((p) => p.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   async function submit(e: React.FormEvent) {
@@ -289,6 +297,8 @@ function CreatePoDialog({
           ))}
           <Button variant="secondary" size="sm" onClick={() => setItems((p) => [...p, emptyLine])}>+ Add product</Button>
         </fieldset>
+        {tax.error ? <Alert tone="warning">The tax rate could not be loaded. The saved order will still have the right tax.</Alert> : tax.data && <OrderTotalsSummary totals={totals} />}
+        <p className="text-xs text-muted">Costs are without tax.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="Expected delivery (optional)" type="date" value={expectedAt} onChange={(e) => setExpectedAt(e.target.value)} />
           <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -411,6 +421,7 @@ function ViewDialog({ po, onClose }: { po: PoDetail; onClose: () => void }) {
             ))}
           </tbody>
         </table>
+        <OrderTotalsSummary totals={po} />
         <div>
           <p className="mb-1 font-medium">Goods receipts</p>
           {po.grns.length === 0 ? (

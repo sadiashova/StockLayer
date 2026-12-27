@@ -93,6 +93,12 @@ export function UnitSelect({ product, value, onChange }: {
   );
 }
 
+/** The typed quantity in base units; 0 while nothing valid is typed. Prices are per base unit. */
+export function baseQuantity(product: Pick<PickedProduct, "units"> | null | undefined, unit: string, quantity: string): number {
+  const rule = product?.units.find((u) => u.name === unit);
+  return toBaseQuantity(Number(quantity) || 0, rule ? Number(rule.factor) : 1);
+}
+
 /** "= 48 pcs" under a quantity typed in a bigger unit, so nobody has to calculate. */
 export function BaseQuantity({ product, unit, quantity }: { product: Pick<PickedProduct, "unitLabel" | "units"> | null | undefined; unit: string; quantity: string }) {
   const rule = product?.units.find((u) => u.name === unit);

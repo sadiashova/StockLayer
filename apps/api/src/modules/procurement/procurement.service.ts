@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { calculateOrderTotals } from '@stocklayer/shared';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { Errors } from '../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId } from '../../core/tenancy/tenant-prisma.service.js';
+import { currentTaxRate, savedOrderTotals } from '../../core/tax/order-tax.js';
 import { toBaseQuantities } from '../inventory/products/units.js';
 import { lockDocument, lockProducts, nextDocumentNumber, round4 } from '../inventory/stock/locks.js';
 import { assertNoDuplicates, requireProducts, requireWarehouse } from '../inventory/stock/refs.js';
@@ -15,6 +17,10 @@ import type {
   ReceiveGrnInput,
   UpdateSupplierInput,
 } from './procurement.schemas.js';
+
+/** Subtotal, tax and total of the ordered lines; unit costs are without tax. */
+const totalsOf = (po: { taxRatePercent: unknown; taxAmount: unknown; items: { orderedQty: unknown; unitCost: unknown }[] }) =>
+  savedOrderTotals(po, po.items.map((i) => ({ quantity: Number(i.orderedQty), unitPrice: Number(i.unitCost) })));
 
 export type PoStatus = 'DRAFT' | 'ISSUED' | 'PARTIAL' | 'COMPLETED' | 'CANCELLED';
 
@@ -214,8 +220,8 @@ export class ProcurementService {
 
   // ── Purchase orders ─────────────────────────────────────────────────────────
 
-  listPurchaseOrders(query: PurchaseOrderListQuery) {
-    return this.tenant.db.purchaseOrder.findMany({
+  async listPurchaseOrders(query: PurchaseOrderListQuery) {
+    const orders = await this.tenant.db.purchaseOrder.findMany({
       where: query.status ? { status: query.status } : undefined,
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -225,6 +231,7 @@ export class ProcurementService {
         items: { select: { orderedQty: true, receivedQty: true, unitCost: true } },
       },
     });
+    return orders.map((po) => ({ ...po, ...totalsOf(po) }));
   }
 
   async getPurchaseOrder(id: string) {
@@ -238,7 +245,7 @@ export class ProcurementService {
       },
     });
     if (!po) throw Errors.notFound('Purchase order');
-    return po;
+    return { ...po, ...totalsOf(po) };
   }
 
   /** Creates a DRAFT purchase order. Supplier, warehouse and products must belong to this organization. */
@@ -264,6 +271,11 @@ export class ProcurementService {
           if (await tx.purchaseOrder.findFirst({ where: { poNumber } })) {
             throw Errors.conflict('PO_NUMBER_TAKEN', `Purchase order number ${poNumber} is already used.`, { poNumber: 'Already used.' });
           }
+          // The rate and the amount are saved now: a later change of the setting does not change this order (D95).
+          const { taxRatePercent, taxAmount } = calculateOrderTotals(
+            input.items.map((item, i) => ({ quantity: quantities[i]!, unitPrice: item.unitCost })),
+            await currentTaxRate(tx),
+          );
           const po = await tx.purchaseOrder.create({
             data: {
               organizationId,
@@ -272,6 +284,8 @@ export class ProcurementService {
               warehouseId: input.warehouseId,
               expectedAt: input.expectedAt,
               note: input.note,
+              taxRatePercent,
+              taxAmount,
               createdById,
             },
           });

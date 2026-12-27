@@ -15,13 +15,13 @@ test.describe("Phase 5: dashboard and shared UI", () => {
     await expect(value.getByRole("cell", { name: "Tejgaon Main Warehouse" })).toBeVisible();
     const low = page.getByRole("region", { name: "Low stock items" });
     await expect(low.getByText("Miniket rice 25 kg")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Gross profit by month (FIFO)" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Sales and gross profit (FIFO)" })).toBeVisible();
   });
 
   test("widgets follow permissions: Sales Manager sees inventory widgets but not profit or activity", async ({ page }) => {
     await loginAndWait(page, "sales@dhakatraders.test");
     await expect(page.getByRole("region", { name: "Low stock items" })).toBeVisible();
-    await expect(page.getByRole("region", { name: /Gross profit/ })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: /gross profit/i })).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Recent activity" })).toHaveCount(0);
   });
 

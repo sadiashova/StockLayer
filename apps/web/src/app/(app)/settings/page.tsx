@@ -82,14 +82,13 @@ function SettingsForm({ data, onSaved }: { data: OrganizationResponse; onSaved: 
             </div>
           </Card>
           <Card>
-            <CardHeader title="Tax (VAT)" />
+            <CardHeader title="Tax (VAT)" description="Added to new sales and purchase orders. Prices are always without tax. Orders you already have do not change." />
             <div className="flex flex-col gap-4">
               <CheckboxField label="Charge tax (VAT)" checked={s.taxEnabled} onChange={(e) => { setS({ ...s, taxEnabled: e.target.checked }); if (!e.target.checked) setRate("0"); }} />
               {s.taxEnabled && (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <TextField label="Tax rate (%)" type="number" inputMode="decimal" min={0} max={100} step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} error={errors["settings.taxRatePercent"]} />
                   <TextField label="Tax registration no. (optional)" value={s.taxRegistrationNo ?? ""} onChange={(e) => setS({ ...s, taxRegistrationNo: e.target.value })} error={errors["settings.taxRegistrationNo"]} />
-                  <CheckboxField label="Prices already include tax" checked={s.pricesIncludeTax} onChange={(e) => setS({ ...s, pricesIncludeTax: e.target.checked })} />
                 </div>
               )}
             </div>

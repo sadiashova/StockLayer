@@ -222,7 +222,7 @@ describe('Integration: full chain across the three modules (e2e)', () => {
     expect(s).toMatchObject({ available: 50, minStockLevel: 60, pendingPoQty: 0, suggestedQty: 250 });
     const dash = await as.owner!.get('/dashboard').expect(200);
     expect(dash.body.widgets.inventory.lowStockCount).toBeGreaterThanOrEqual(1);
-    expect(dash.body.widgets.finance.grossProfit30Days).toBe(14000);
+    expect(dash.body.widgets.finance.grossProfit).toBe(14000);
     // A sales manager has no finance.read: that widget is not sent at all.
     const salesDash = await as.sales!.get('/dashboard').expect(200);
     expect(salesDash.body.widgets.finance).toBeNull();

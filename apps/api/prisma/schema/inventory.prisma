@@ -367,6 +367,10 @@ model SalesOrder {
   status         SalesOrderStatus @default(DRAFT)
   note           String?
   createdById    String?
+  /// Tax rate of the organization when the order was created; later changes do not touch it (D95).
+  taxRatePercent Decimal          @default(0) @db.Decimal(5, 2)
+  /// Tax on the subtotal of the ordered lines. The prices of the lines are without tax.
+  taxAmount      Decimal          @default(0) @db.Decimal(20, 2)
   confirmedAt    DateTime?
   fulfilledAt    DateTime?
   createdAt      DateTime         @default(now())

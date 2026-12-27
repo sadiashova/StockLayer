@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { roundMoney } from '@stocklayer/shared';
 import { AuditService } from '../../core/audit/audit.service.js';
 import { Errors } from '../../core/errors/app-error.js';
 import type { ReportInput } from '../../core/reports/report.service.js';
@@ -7,9 +8,10 @@ import { toBaseQuantities } from '../inventory/products/units.js';
 import { lockDocument, lockProducts, nextDocumentNumber } from '../inventory/stock/locks.js';
 import { StockService } from '../inventory/stock/stock.service.js';
 import { calculateWacAfterPurchaseReturn } from './costing.service.js';
+import { receiptAmounts } from './supplier-account.js';
 import type { CreatePaymentInput, CreatePurchaseReturnInput, PaymentListQuery } from './procurement.schemas.js';
 
-export const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const r2 = roundMoney;
 
 export interface SupplierBalance {
   received: number;
@@ -20,9 +22,10 @@ export interface SupplierBalance {
 }
 
 /**
- * SUPPLIER ACCOUNTS (Member 3): payments and goods sent back (decisions D93, D94).
+ * SUPPLIER ACCOUNTS (Member 3): payments and goods sent back (decisions D93, D94, D95).
  * What is owed is always calculated, never stored:
  *   goods received (quantity x real cost) - goods sent back - payments that are not voided.
+ * Received and sent-back goods count WITH the tax rate saved on their purchase order (D95).
  * Payments and purchase returns both lock the supplier row first, so two of them at the
  * same moment run one after the other and the second one sees the new amount.
  */
@@ -36,15 +39,8 @@ export class PayablesService {
 
   /** Amounts per supplier, or of one supplier. */
   async balances(db: TenantClient | TenantTx = this.tenant.db, supplierId?: string): Promise<Map<string, SupplierBalance>> {
-    const [layers, returns, payments] = await Promise.all([
-      db.costLayer.findMany({
-        where: { source: 'GRN', grn: supplierId ? { purchaseOrder: { supplierId } } : { isNot: null } },
-        select: { receivedQty: true, unitCost: true, grn: { select: { purchaseOrder: { select: { supplierId: true } } } } },
-      }),
-      db.purchaseReturnItem.findMany({
-        where: supplierId ? { purchaseReturn: { supplierId } } : {},
-        select: { quantity: true, unitCost: true, purchaseReturn: { select: { supplierId: true } } },
-      }),
+    const [receipts, payments] = await Promise.all([
+      this.receipts(db, supplierId),
       db.supplierPayment.groupBy({ by: ['supplierId'], where: { voidedAt: null, ...(supplierId ? { supplierId } : {}) }, _sum: { amount: true } }),
     ]);
     const out = new Map<string, SupplierBalance>();
@@ -53,8 +49,11 @@ export class PayablesService {
       if (!b) out.set(id, (b = { received: 0, returned: 0, paid: 0, owed: 0 }));
       return b;
     };
-    for (const l of layers) of(l.grn!.purchaseOrder.supplierId).received += Number(l.receivedQty) * Number(l.unitCost);
-    for (const i of returns) of(i.purchaseReturn.supplierId).returned += Number(i.quantity) * Number(i.unitCost);
+    for (const { grn, amounts } of receipts) {
+      const b = of(grn.purchaseOrder.supplierId);
+      b.received += amounts.received.total;
+      for (const r of amounts.returns) b.returned += r.total;
+    }
     for (const p of payments) of(p.supplierId).paid += Number(p._sum.amount ?? 0);
     for (const b of out.values()) {
       b.received = r2(b.received);
@@ -63,6 +62,28 @@ export class PayablesService {
       b.owed = r2(b.received - b.returned - b.paid);
     }
     return out;
+  }
+
+  /** Goods receipts with their amounts; the balance and the statement both use these, so they always agree. */
+  private async receipts(db: TenantClient | TenantTx, supplierId?: string) {
+    const line = { select: { quantity: true, unitCost: true } };
+    const rows = await db.goodsReceiptNote.findMany({
+      where: supplierId ? { purchaseOrder: { supplierId } } : {},
+      select: {
+        grnNumber: true, receivedAt: true,
+        purchaseOrder: { select: { poNumber: true, supplierId: true, taxRatePercent: true } },
+        costLayers: { where: { source: 'GRN' }, select: { receivedQty: true, unitCost: true } },
+        returns: { select: { id: true, returnNumber: true, createdAt: true, reason: true, items: line } },
+      },
+    });
+    return rows.map((grn) => ({
+      grn,
+      amounts: receiptAmounts({
+        taxRatePercent: Number(grn.purchaseOrder.taxRatePercent),
+        lines: grn.costLayers.map((l) => ({ quantity: Number(l.receivedQty), unitCost: Number(l.unitCost) })),
+        returns: grn.returns.map((r) => ({ id: r.id, at: r.createdAt, lines: r.items.map((i) => ({ quantity: Number(i.quantity), unitCost: Number(i.unitCost) })) })),
+      }),
+    }));
   }
 
   async payables() {
@@ -138,27 +159,22 @@ export class PayablesService {
     const db = this.tenant.db;
     const supplier = await db.supplier.findUnique({ where: { id: supplierId } });
     if (!supplier) throw Errors.notFound('Supplier');
-    const [receipts, returns, payments] = await Promise.all([
-      db.goodsReceiptNote.findMany({
-        where: { purchaseOrder: { supplierId } },
-        select: { grnNumber: true, receivedAt: true, purchaseOrder: { select: { poNumber: true } }, costLayers: { select: { receivedQty: true, unitCost: true } } },
-      }),
-      db.purchaseReturn.findMany({ where: { supplierId }, select: { returnNumber: true, createdAt: true, reason: true, items: { select: { quantity: true, unitCost: true } } } }),
-      db.supplierPayment.findMany({ where: { supplierId } }),
-    ]);
+    const [receipts, payments] = await Promise.all([this.receipts(db, supplierId), db.supplierPayment.findMany({ where: { supplierId } })]);
     const lines = [
-      ...receipts.map((r) => ({
-        at: r.receivedAt, type: 'Goods received', number: r.grnNumber, details: r.purchaseOrder.poNumber,
-        charge: r2(r.costLayers.reduce((s, l) => s + Number(l.receivedQty) * Number(l.unitCost), 0)), credit: 0,
+      ...receipts.map(({ grn, amounts }) => ({
+        at: grn.receivedAt, type: 'Goods received', number: grn.grnNumber, details: grn.purchaseOrder.poNumber,
+        goods: amounts.received.goods, tax: amounts.received.tax, charge: amounts.received.total, credit: 0,
       })),
-      ...returns.map((r) => ({
-        at: r.createdAt, type: 'Goods sent back', number: r.returnNumber, details: r.reason,
-        charge: 0, credit: r2(r.items.reduce((s, i) => s + Number(i.quantity) * Number(i.unitCost), 0)),
-      })),
+      ...receipts.flatMap(({ grn, amounts }) =>
+        amounts.returns.map((a) => {
+          const r = grn.returns.find((x) => x.id === a.id)!;
+          return { at: r.createdAt, type: 'Goods sent back', number: r.returnNumber, details: r.reason, goods: -a.goods, tax: -a.tax, charge: 0, credit: a.total };
+        }),
+      ),
       ...payments.map((p) => ({
         at: p.paidAt, type: p.voidedAt ? 'Payment (void)' : 'Payment', number: p.paymentNumber,
         details: p.voidedAt ? `Void: ${p.voidReason ?? ''}` : [p.method.replaceAll('_', ' ').toLowerCase(), p.reference].filter(Boolean).join(', '),
-        charge: 0, credit: p.voidedAt ? 0 : Number(p.amount),
+        goods: null, tax: null, charge: 0, credit: p.voidedAt ? 0 : Number(p.amount),
       })),
     ].sort((a, b) => a.at.getTime() - b.at.getTime() || a.number.localeCompare(b.number));
     let owed = 0;
@@ -167,13 +183,15 @@ export class PayablesService {
       key: 'supplier-statement',
       title: `Supplier statement: ${supplier.name}`,
       filters: [{ label: 'Supplier', value: supplier.name }],
-      notes: ['Owed = goods received - goods sent back - payments. A negative amount is a credit with the supplier. Void payments are shown but not counted.'],
+      notes: ['Owed = goods received - goods sent back - payments, with the tax of the purchase order. Goods and Tax show the two parts. A negative amount is a credit with the supplier. Void payments are shown but not counted.'],
       columns: [
         { key: 'date', label: 'Date', type: 'date' },
         { key: 'type', label: 'Type', type: 'text' },
         { key: 'number', label: 'Number', type: 'text' },
         { key: 'details', label: 'Details', type: 'text' },
-        { key: 'charge', label: 'Goods', type: 'money' },
+        { key: 'goods', label: 'Goods without tax', type: 'money' },
+        { key: 'tax', label: 'Tax', type: 'money' },
+        { key: 'charge', label: 'Received with tax', type: 'money' },
         { key: 'credit', label: 'Paid / sent back', type: 'money' },
         { key: 'owed', label: 'Owed after', type: 'money' },
       ],

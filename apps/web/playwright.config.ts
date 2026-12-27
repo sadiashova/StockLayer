@@ -14,21 +14,27 @@ if (!/\/[a-z0-9_]+_test(\?|$)/.test(testDb)) {
 
 // Own schema inside the test database, so browser and API tests can run at the same time
 // (see apps/api/scripts/prepare-test-db.ts).
+// BROWSER_STACK=2 starts a second, completely separate stack, so two halves of the suite can
+// run at the same time: own schema, own ports, own build folder. Without it nothing changes.
+const STACK = process.env.BROWSER_STACK ?? "1";
+if (!/^[12]$/.test(STACK)) throw new Error("Playwright aborted: BROWSER_STACK must be 1 or 2.");
+const suffix = STACK === "1" ? "" : STACK;
+process.env.BROWSER_SCHEMA = `browser${suffix}`; // read by apps/api/scripts/prepare-test-db.ts
 const browserDb = new URL(testDb);
-browserDb.searchParams.set("schema", "browser");
+browserDb.searchParams.set("schema", process.env.BROWSER_SCHEMA);
 
-const API_PORT = 4100;
-const WEB_PORT = 3100;
+const API_PORT = 4099 + Number(STACK);
+const WEB_PORT = 3099 + Number(STACK);
 
 export default defineConfig({
   testDir: "./e2e",
-  outputDir: "./test-results",
+  outputDir: `./test-results${suffix}`,
   fullyParallel: false,
   workers: 1,
   retries: 0,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }], ["json", { outputFile: "test-results/results.json" }]],
+  reporter: [["list"], ["html", { outputFolder: `playwright-report${suffix}`, open: "never" }], ["json", { outputFile: `test-results${suffix}/results.json` }]],
   globalSetup: "./e2e/global-setup.ts",
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
@@ -52,7 +58,7 @@ export default defineConfig({
       // A production build: like the real app, and no page is compiled in the middle of a test.
       command: `npx next build && npx next start --port ${WEB_PORT}`,
       url: `http://localhost:${WEB_PORT}/login`,
-      env: { API_URL: `http://localhost:${API_PORT}`, NEXT_DIST_DIR: ".next-test" },
+      env: { API_URL: `http://localhost:${API_PORT}`, NEXT_DIST_DIR: `.next-test${suffix}` },
       reuseExistingServer: false,
       timeout: 300_000,
     },

@@ -1,8 +1,9 @@
 import { Body, Controller, Get, Patch } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { updateOrganizationSchema, type OrganizationResponse, type UpdateOrganizationInput } from '@stocklayer/shared';
+import { updateOrganizationSchema, type OrderTaxResponse, type OrganizationResponse, type UpdateOrganizationInput } from '@stocklayer/shared';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { RequirePermissions } from '../../../core/auth/access.decorators.js';
+import { currentTaxRate } from '../../../core/tax/order-tax.js';
 import { Errors } from '../../../core/errors/app-error.js';
 import { TenantPrismaService } from '../../../core/tenancy/tenant-prisma.service.js';
 import { ZodValidationPipe } from '../../../core/validation/zod-validation.pipe.js';
@@ -20,6 +21,14 @@ export class OrganizationController {
   @ApiOperation({ summary: 'The logged-in organization and its settings' })
   async get(): Promise<OrganizationResponse> {
     return this.load();
+  }
+
+  /** Sales and purchasing staff may not read all settings, but their order forms show the tax. */
+  @Get('order-tax')
+  @RequirePermissions('dashboard.read')
+  @ApiOperation({ summary: 'Tax rate for new orders (0 when tax is off)' })
+  async orderTax(): Promise<OrderTaxResponse> {
+    return { taxRatePercent: await currentTaxRate(this.tenant.db) };
   }
 
   @Patch()

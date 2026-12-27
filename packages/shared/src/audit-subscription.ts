@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DashboardPeriod } from './dashboard-period.js';
 import { listQuerySchema } from './management.js';
 import type { LimitedResource } from './plans.js';
 import type { SubscriptionSummary } from './api-types.js';
@@ -51,11 +52,15 @@ export interface SubscriptionOverview {
 
 /** GET /dashboard (Phase 5). */
 export interface DashboardSummary {
+  /** Only recentActivity, widgets.sales and widgets.finance follow the period; everything else is "as of now". */
+  period: DashboardPeriod;
   users: { active: number; invited: number; deactivated: number };
   usage: SubscriptionOverview['usage'];
   pendingApprovals: number;
   /** Latest audit entries; null when the user may not read the audit log. */
   recentActivity: AuditLogEntry[] | null;
+  /** All activity in the period (recentActivity shows the newest 6); null without audit.read. */
+  activityCount: number | null;
   gettingStarted: { key: string; label: string; done: boolean; href: string }[];
   /** Live widgets from the inventory, procurement and finance modules; null when the user may not read that area. */
   widgets: DashboardWidgets;
@@ -73,8 +78,16 @@ export interface DashboardWidgets {
   } | null;
   /** Needs procurement.read. */
   procurement: { draft: number; waitingDelivery: number; openValue: number } | null;
-  /** Needs finance.read. Gross profit (FIFO) of the last 6 months, oldest first. */
-  finance: { profitByMonth: { label: string; value: number }[]; revenue30Days: number; grossProfit30Days: number } | null;
+  /** Needs sales.read. Orders created in the period, without cancelled ones; value without tax. */
+  sales: { orders: number; value: number } | null;
+  /** Needs finance.read. Dispatched sales minus returns in the period; gross profit uses FIFO cost. Without tax. */
+  finance: {
+    revenue: number;
+    grossProfit: number;
+    /** One bar per day (up to 31 days) or per month, oldest first. */
+    bucket: 'day' | 'month';
+    profit: { label: string; value: number }[];
+  } | null;
 }
 
 export const choosePlanSchema = z.object({

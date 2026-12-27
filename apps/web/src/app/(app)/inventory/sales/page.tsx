@@ -1,11 +1,13 @@
 "use client";
 import { useState } from "react";
+import { calculateOrderTotals, type OrderTaxResponse, type OrderTotals } from "@stocklayer/shared";
+import { OrderTotalsSummary, TotalCell } from "@/components/order-totals";
 import { Button } from "@/components/ui/button";
 import { Badge, Card, PageHeader } from "@/components/ui/card";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { CheckboxField, TextField, SelectField } from "@/components/ui/form";
-import { BaseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
+import { BaseQuantity, baseQuantity, ProductSelect, UnitSelect, type PickedProduct } from "@/components/product-select";
 import { Alert } from "@/components/ui/alert";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
@@ -21,7 +23,7 @@ type SalesOrderRow = {
   warehouse: { id: string; name: string };
   _count: { items: number };
   createdAt: string;
-};
+} & OrderTotals;
 
 type SalesOrderDetail = SalesOrderRow & {
   items: {
@@ -114,6 +116,7 @@ export default function SalesPage() {
       ),
     },
     { key: "items", header: "Items", render: (o) => o._count.items },
+    { key: "total", header: "Total", render: (o) => <TotalCell totals={o} /> },
     { key: "createdAt", header: "Created", render: (o) => formatDateTime(o.createdAt) },
     {
       key: "actions",
@@ -220,6 +223,11 @@ function CreateSalesOrderDialog({
   const [warehouseId, setWarehouseId] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [items, setItems] = useState<OrderItem[]>([emptyItem]);
+  const tax = useApi<OrderTaxResponse>("/organization/order-tax");
+  const totals = calculateOrderTotals(
+    items.map((it) => ({ quantity: baseQuantity(it.product, it.unit, it.quantityOrdered), unitPrice: Number(it.unitPrice) || 0 })),
+    tax.data?.taxRatePercent ?? 0,
+  );
   const [note, setNote] = useState("");
   const [allowBackorder, setAllowBackorder] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -308,6 +316,8 @@ function CreateSalesOrderDialog({
             + Add item
           </Button>
         </div>
+        {tax.error ? <Alert tone="warning">The tax rate could not be loaded. The saved order will still have the right tax.</Alert> : tax.data && <OrderTotalsSummary totals={totals} />}
+        <p className="text-xs text-muted">Prices are without tax.</p>
         <TextField label="Note" value={note} onChange={(e) => setNote(e.target.value)} />
         <CheckboxField
           label="Allow backorder"
@@ -412,6 +422,7 @@ function FulfillOrderDialog({
             </div>
           );
         })}
+        <OrderTotalsSummary totals={order} />
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={busy}>Record dispatch</Button>

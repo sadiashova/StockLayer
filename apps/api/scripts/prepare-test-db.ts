@@ -20,7 +20,9 @@ if (!baseUrl) throw new Error('DATABASE_URL_TEST is not set.');
 const dbName = decodeURIComponent(new URL(baseUrl).pathname.slice(1));
 if (!dbName.endsWith('_test')) throw new Error(`Refusing to prepare "${dbName}": name must end with _test.`);
 // Own schema, so browser tests and API tests can run at the same time.
-const testUrl = withSchema(baseUrl, 'browser');
+const schema = process.env.BROWSER_SCHEMA ?? 'browser';
+if (!/^browser2?$/.test(schema)) throw new Error(`Refusing to prepare schema "${schema}".`);
+const testUrl = withSchema(baseUrl, schema);
 
 execSync('npx prisma migrate deploy', { stdio: 'pipe', env: { ...process.env, DATABASE_URL: testUrl } });
 const prisma = new PrismaClient({ adapter: createPgAdapter(testUrl) });

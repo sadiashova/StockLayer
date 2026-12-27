@@ -42,6 +42,27 @@ function setup() {
   return { db, sales, stock, qty, layer, order, invariant };
 }
 
+describe('tax on a sales order', () => {
+  it('saves rate and amount; a later setting, and dispatch, change neither the order nor revenue and cost', () => run(async () => {
+    const t = setup();
+    const settings = t.db.rows('organizationSettings');
+    settings.push({ id: 's', taxEnabled: true, taxRatePercent: 15 });
+    const so = await t.order('rice', 70);
+    expect(so).toMatchObject({ subtotal: 14_000, taxRatePercent: 15, taxAmount: 2100, total: 16_100 });
+    settings[0]!.taxRatePercent = 5;
+    await t.sales.fulfill(so.id, { items: [{ salesOrderItemId: so.items[0].id, quantityDispatched: 70 }] }, 'u');
+    expect(await t.sales.get(so.id)).toMatchObject({ taxRatePercent: 15, taxAmount: 2100, total: 16_100 });
+    // 60 x 100 + 10 x 120, and revenue without tax.
+    expect(t.db.rows('cogsEntry')[0]).toMatchObject({ revenue: 14_000, fifoCost: 7200, wacCost: 7560 });
+    expect(await t.order('rice', 1)).toMatchObject({ taxRatePercent: 5, taxAmount: 10, total: 210 });
+  }));
+  it('is zero when tax is off, also when a rate is still saved', () => run(async () => {
+    const t = setup();
+    t.db.rows('organizationSettings').push({ id: 's', taxEnabled: false, taxRatePercent: 15 });
+    expect(await t.order('rice', 1)).toMatchObject({ subtotal: 200, taxRatePercent: 0, taxAmount: 0, total: 200 });
+  }));
+});
+
 describe('stock reservation', () => {
   it('moves units from available to reserved and leaves the cost layers alone', () => run(async () => {
     const t = setup();

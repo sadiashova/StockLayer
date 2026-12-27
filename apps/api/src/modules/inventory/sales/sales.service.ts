@@ -1,12 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import { calculateOrderTotals } from '@stocklayer/shared';
 import { AuditService } from '../../../core/audit/audit.service.js';
 import { Errors } from '../../../core/errors/app-error.js';
 import { TenantPrismaService, currentOrganizationId, type TenantTx } from '../../../core/tenancy/tenant-prisma.service.js';
+import { currentTaxRate, savedOrderTotals } from '../../../core/tax/order-tax.js';
 import { toBaseQuantities } from '../products/units.js';
 import { lockDocument, lockProducts, nextDocumentNumber, round4 } from '../stock/locks.js';
 import { assertNoDuplicates, requireProducts, requireWarehouse } from '../stock/refs.js';
 import { StockService } from '../stock/stock.service.js';
 import type { CreateSalesOrderInput, FulfillOrderInput, SalesListQuery } from './sales.controller.js';
+
+/** Subtotal, tax and total; prices are without tax. */
+const totalsOf = (order: { taxRatePercent: unknown; taxAmount: unknown; items: { quantityOrdered: unknown; unitPrice: unknown }[] }) =>
+  savedOrderTotals(order, order.items.map((i) => ({ quantity: Number(i.quantityOrdered), unitPrice: Number(i.unitPrice) })));
 
 /**
  * Sales orders: reserve on create (optionally backorder the rest), dispatch
@@ -20,16 +26,18 @@ export class SalesService {
     private readonly audit: AuditService,
   ) {}
 
-  list(query: SalesListQuery) {
-    return this.tenant.db.salesOrder.findMany({
+  async list(query: SalesListQuery) {
+    const orders = await this.tenant.db.salesOrder.findMany({
       where: query.status ? { status: query.status } : undefined,
       orderBy: { createdAt: 'desc' },
       take: 200,
       include: {
         warehouse: { select: { id: true, name: true } },
         _count: { select: { items: true } },
+        items: { select: { quantityOrdered: true, unitPrice: true } },
       },
     });
+    return orders.map(({ items, ...order }) => ({ ...order, ...totalsOf({ ...order, items }) }));
   }
 
   async get(id: string) {
@@ -43,7 +51,7 @@ export class SalesService {
       },
     });
     if (!order) throw Errors.notFound('Sales order');
-    return order;
+    return { ...order, ...totalsOf(order) };
   }
 
   async create(input: CreateSalesOrderInput, createdById: string) {
@@ -61,6 +69,11 @@ export class SalesService {
           const orderNumber = await nextDocumentNumber(tx, 'SO', async (start) =>
             (await tx.salesOrder.findFirst({ where: { orderNumber: { startsWith: start } }, orderBy: { orderNumber: 'desc' } }))?.orderNumber,
           );
+          // The rate and the amount are saved now: a later change of the setting does not change this order (D95).
+          const { taxRatePercent, taxAmount } = calculateOrderTotals(
+            input.items.map((item, i) => ({ quantity: quantities[i]!, unitPrice: item.unitPrice })),
+            await currentTaxRate(tx),
+          );
           const order = await tx.salesOrder.create({
             data: {
               organizationId,
@@ -70,6 +83,8 @@ export class SalesService {
               customerRef: input.customerRef,
               status: 'CONFIRMED',
               note: input.note,
+              taxRatePercent,
+              taxAmount,
               createdById,
               confirmedAt: new Date(),
             },

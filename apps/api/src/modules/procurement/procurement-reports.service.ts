@@ -78,7 +78,7 @@ export class ProcurementReportsService {
       key: 'purchases',
       title: `Purchases by ${q.groupBy}`,
       filters,
-      notes: ['Counts goods that were received, at their real cost, on the receipt date. Goods sent back are subtracted on the day they were sent.'],
+      notes: ['Counts goods that were received, at their real cost, on the receipt date. Goods sent back are subtracted on the day they were sent. Without tax.'],
       columns: [
         text('group', { supplier: 'Supplier', product: 'Product', month: 'Month' }[q.groupBy as 'supplier' | 'product' | 'month']),
         number('receipts', 'Receipts'), number('units', 'Units received'), money('value', 'Goods received'),
@@ -139,8 +139,8 @@ export class ProcurementReportsService {
       filters,
       notes: [
         'Orders issued in the period (drafts and cancelled orders are left out). Received % = units received / units ordered. Sent back % = units sent back / units received.',
-        'On time % = receipts on or before the expected day / receipts of orders that have an expected day.',
-        ...(showMoney ? ['Paid and owed are for the whole history, not only the period. A negative amount is a credit with the supplier.'] : []),
+        'Ordered value is without tax. On time % = receipts on or before the expected day / receipts of orders that have an expected day.',
+        ...(showMoney ? ['Paid and owed are for the whole history, not only the period, and include tax. A negative amount is a credit with the supplier.'] : []),
       ],
       columns: [
         text('supplier', 'Supplier'), text('status', 'Status'), number('orders', 'Orders'), money('ordered', 'Ordered value'),
@@ -184,7 +184,8 @@ export class ProcurementReportsService {
       notes: [
         '"In the period" follows the dates. "Today" is the position now and does not change with the dates.',
         `Holding cost is an estimate: ${ANALYSIS.holdingCostPerYear * 100}% of the FIFO stock value per year (our assumption: rent, money and damage), shown per month.`,
-        'Only goods are counted. Salaries, rent and tax are not in this system, so this is gross profit, not net profit.',
+        'Sales, purchases, costs and profit are without tax. What was paid and what is owed to suppliers include the tax on their goods.',
+        'Only goods are counted. Salaries and rent are not in this system, so this is gross profit, not net profit.',
       ],
       columns: [text('section', 'Section'), text('item', 'Item'), money('amount', 'Amount'), { key: 'share', label: 'Of net sales', type: 'percent' }],
       rows: [

@@ -10,7 +10,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { SelectField, TextField } from "@/components/ui/form";
 import { useToast } from "@/components/ui/toast";
 import { api, ApiError, errorText } from "@/lib/api";
-import { formatBdt, formatDate } from "@/lib/format";
+import { formatMoney, formatDate } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/use-api";
 
@@ -41,12 +41,12 @@ export default function SupplierPaymentsPage() {
 
   const payableColumns: Column<Payable>[] = [
     { key: "name", header: "Supplier", render: (p) => <span className="font-medium">{p.name}</span> },
-    { key: "received", header: "Goods received", className: "text-right tabular-nums", render: (p) => formatBdt(p.received) },
-    { key: "returned", header: "Sent back", className: "text-right tabular-nums", render: (p) => formatBdt(p.returned) },
-    { key: "paid", header: "Paid", className: "text-right tabular-nums", render: (p) => formatBdt(p.paid) },
+    { key: "received", header: "Goods received", className: "text-right tabular-nums", render: (p) => formatMoney(p.received) },
+    { key: "returned", header: "Sent back", className: "text-right tabular-nums", render: (p) => formatMoney(p.returned) },
+    { key: "paid", header: "Paid", className: "text-right tabular-nums", render: (p) => formatMoney(p.paid) },
     {
       key: "owed", header: "Still owed", className: "text-right tabular-nums",
-      render: (p) => (p.owed < 0 ? <span className="text-success">{formatBdt(-p.owed)} credit</span> : <span className={p.owed > 0 ? "font-semibold" : "text-muted"}>{formatBdt(p.owed)}</span>),
+      render: (p) => (p.owed < 0 ? <span className="text-success">{formatMoney(-p.owed)} credit</span> : <span className={p.owed > 0 ? "font-semibold" : "text-muted"}>{formatMoney(p.owed)}</span>),
     },
     {
       key: "actions", header: "Actions", className: "text-right",
@@ -63,7 +63,7 @@ export default function SupplierPaymentsPage() {
     { key: "date", header: "Date", render: (p) => formatDate(p.paidAt) },
     { key: "supplier", header: "Supplier", render: (p) => p.supplier.name },
     { key: "method", header: "Method", render: (p) => <span>{methodLabel(p.method)}{p.reference && <span className="block text-xs text-muted">{p.reference}</span>}</span> },
-    { key: "amount", header: "Amount", className: "text-right tabular-nums", render: (p) => <span className={p.voidedAt ? "text-muted line-through" : "font-medium"}>{formatBdt(Number(p.amount))}</span> },
+    { key: "amount", header: "Amount", className: "text-right tabular-nums", render: (p) => <span className={p.voidedAt ? "text-muted line-through" : "font-medium"}>{formatMoney(Number(p.amount))}</span> },
     { key: "status", header: "Status", render: (p) => (p.voidedAt ? <span><Badge tone="danger">Void</Badge><span className="block text-xs text-muted">{p.voidReason}</span></span> : <Badge tone="success">Paid</Badge>) },
     ...(manage
       ? [{ key: "actions", header: "Actions", className: "text-right", render: (p: Payment) => (p.voidedAt ? null : <Button size="sm" variant="ghost" onClick={() => setVoiding(p)}>Void</Button>) }]
@@ -72,11 +72,11 @@ export default function SupplierPaymentsPage() {
 
   return (
     <>
-      <PageHeader title="Supplier payments" description="Still owed = goods received − goods sent back − payments." />
+      <PageHeader title="Supplier payments" description="Still owed = goods received − goods sent back − payments. Goods count with the tax of their purchase order." />
       <Card>
         <CardHeader
           title="What we owe"
-          description={payables.data ? `${formatBdt(payables.data.totals.owed)} owed in total${payables.data.totals.credit > 0 ? `, ${formatBdt(payables.data.totals.credit)} credit` : ""}` : undefined}
+          description={payables.data ? `${formatMoney(payables.data.totals.owed)} owed in total${payables.data.totals.credit > 0 ? `, ${formatMoney(payables.data.totals.credit)} credit` : ""}` : undefined}
         />
         <DataTable
           caption="Owed per supplier" columns={payableColumns} rows={payables.data?.items} rowKey={(p) => p.supplierId}
@@ -115,7 +115,7 @@ function PaymentDialog({ payable, onClose, onSaved }: { payable: Payable; onClos
     e.preventDefault();
     const amount = Number(form.amount);
     if (!(amount > 0)) return setFields({ amount: "Enter an amount above 0." });
-    if (amount > payable.owed) return setFields({ amount: `Not more than ${formatBdt(payable.owed)}.` });
+    if (amount > payable.owed) return setFields({ amount: `Not more than ${formatMoney(payable.owed)}.` });
     setBusy(true); setError(null); setFields({});
     try {
       const saved = await api<{ paymentNumber: string }>("/finance/payments", {
@@ -130,7 +130,7 @@ function PaymentDialog({ payable, onClose, onSaved }: { payable: Payable; onClos
   }
 
   return (
-    <Dialog open onClose={onClose} title={`Pay ${payable.name}`} description={`${formatBdt(payable.owed)} is still owed.`}>
+    <Dialog open onClose={onClose} title={`Pay ${payable.name}`} description={`${formatMoney(payable.owed)} is still owed.`}>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
         {error && <Alert tone="danger">{error}</Alert>}
         <TextField label="Amount (৳)" type="number" min="0" step="0.01" inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} error={fields.amount} required data-autofocus />
@@ -164,7 +164,7 @@ function VoidDialog({ payment, onClose, onSaved }: { payment: Payment; onClose: 
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   }
   return (
-    <Dialog open onClose={onClose} title={`Void ${payment.paymentNumber}?`} description={`${formatBdt(Number(payment.amount))} to ${payment.supplier.name} will be owed again. The payment stays in the history.`}>
+    <Dialog open onClose={onClose} title={`Void ${payment.paymentNumber}?`} description={`${formatMoney(Number(payment.amount))} to ${payment.supplier.name} will be owed again. The payment stays in the history.`}>
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
         {error && <Alert tone="danger">{error}</Alert>}
         <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} required data-autofocus />
@@ -184,8 +184,8 @@ function StatementDialog({ payable, onClose }: { payable: Payable; onClose: () =
   const columns: Column<Statement["rows"][number]>[] = [
     { key: "date", header: "Date", render: (r) => formatDate(r.date) },
     { key: "type", header: "What", render: (r) => <span>{r.type}<span className="block text-xs text-muted">{r.number} {r.details}</span></span> },
-    { key: "change", header: "Change", className: "text-right tabular-nums", render: (r) => (r.charge ? `+${formatBdt(r.charge)}` : `−${formatBdt(r.credit)}`) },
-    { key: "owed", header: "Owed after", className: "text-right tabular-nums", render: (r) => `${r.owed < 0 ? "−" : ""}${formatBdt(Math.abs(r.owed))}` },
+    { key: "change", header: "Change", className: "text-right tabular-nums", render: (r) => (r.charge ? `+${formatMoney(r.charge)}` : `−${formatMoney(r.credit)}`) },
+    { key: "owed", header: "Owed after", className: "text-right tabular-nums", render: (r) => `${r.owed < 0 ? "−" : ""}${formatMoney(Math.abs(r.owed))}` },
   ];
   return (
     <Dialog open onClose={onClose} title={`Statement: ${payable.name}`}>

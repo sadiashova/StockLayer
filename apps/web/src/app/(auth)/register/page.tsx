@@ -200,7 +200,6 @@ export default function RegisterPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <TextField label="Tax rate (%)" type="number" inputMode="decimal" min={0} max={100} step="0.01" value={settings.taxRatePercent} onChange={(e) => setSettings({ ...settings, taxRatePercent: e.target.value })} error={errors["settings.taxRatePercent"]} />
                   <TextField label="Tax registration no. (optional)" value={settings.taxRegistrationNo} onChange={(e) => setSettings({ ...settings, taxRegistrationNo: e.target.value })} error={errors["settings.taxRegistrationNo"]} />
-                  <CheckboxField label="Prices already include tax" checked={settings.pricesIncludeTax} onChange={(e) => setSettings({ ...settings, pricesIncludeTax: e.target.checked })} />
                 </div>
               )}
             </fieldset>

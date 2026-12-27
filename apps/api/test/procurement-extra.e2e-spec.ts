@@ -47,6 +47,8 @@ describe('Procurement and finance extras (e2e)', () => {
     await seedDemo(prisma);
     app = await createTestApp();
     org = (await prisma.organization.findUniqueOrThrow({ where: { email: 'info@dhakatraders.test' } })).id;
+    // These amounts are goods only; the same rules WITH tax are tested in tax.e2e-spec.ts.
+    await prisma.organizationSettings.update({ where: { organizationId: org }, data: { taxEnabled: false, taxRatePercent: 0 } });
     for (const role of ['owner', 'inventory', 'warehouse', 'procurement', 'sales', 'finance', 'auditor']) {
       as[role] = new TestClient(app);
       await as[role].login(`${role}@dhakatraders.test`, DEMO_PASSWORD);
