@@ -328,3 +328,29 @@ Instructions: `docs/Remaining_Work_Prompt.md`. Fetched first: no teammate had ne
 
 ### What comes next
 Only work for people: see `docs/REMAINING_WORK.md`, sections 3 to 5.
+
+## Final finish (branch `finish/remaining-work`, 2026-12-27)
+
+Instructions: `docs/Final_Finish_Prompt.md`.
+
+### Part 1: missing features. Done (`d972364`)
+- Dashboard period filter (D96). Tax on sales and purchase orders (D95, migration `20261227180000_order_tax`, applied to `stocklayer`).
+- `BROWSER_STACK=2` runs two halves of the browser tests at the same time (D97).
+
+### Part 2: submission material. Done
+- `10_Final_Presentation/StockLayer.pptx`: 12 slides, real screenshots, notes in Bangla and English. Every slide was looked at as an image from PowerPoint.
+- `07_Testing_QA/bug-board-import.csv` (33 defects) and the steps for the online board.
+- Demo script: every step was done in the running application on the test database, then the text was corrected. Found: BUG-016.
+- `docs/PULL_REQUEST.md`.
+- Clean install: a fresh clone in a temporary folder, only the README, an empty schema of `stocklayer_test`. The first run had two failures:
+  the seed (BUG-017) and the login on another port (BUG-018, D98). After the fixes the seed, the web build and the login worked.
+  The README was completed. The folder and the schema were deleted.
+
+### Part 3: questions and last checks. Done
+- `docs/TEAM_ANSWERS.md`: all open questions and a browser checklist for people.
+- Real results: typecheck 0, lint 0; unit **307/307** (32 files); API e2e **184/184** (14 files); browser **47/47**;
+  coverage 93.37% statements / 79.33% branches; production build without errors.
+
+### What comes next
+Part 4 of `docs/Final_Finish_Prompt.md`, when the team has answered `docs/TEAM_ANSWERS.md` and writes "answers ready".
+Start with `git status`, then put the answers in the files.

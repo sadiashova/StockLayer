@@ -5,6 +5,7 @@ only its own data. University group project; the brief calls it "StockPilot 360"
 
 - **Purchase to stock:** purchase order → partial goods receipt → stock and cost layer → debt to the supplier
 - **Sale to profit:** order → reservation → partial delivery → cost by FIFO and weighted average → profit
+- **Overview:** dashboard for a chosen period; subtotal, tax and total on every order
 - **Control:** eight roles, approval by a second person, audit log, plan limits
 
 ## Start on your computer
@@ -13,8 +14,10 @@ You need Node.js 26 (or ≥ 24.15) and PostgreSQL. Details: [06_Application/READ
 
 ```bash
 npm install
-cp .env.example .env     # fill in the PostgreSQL password and SESSION_SECRET
-npm run db:check
+cp .env.example .env     # Windows PowerShell: Copy-Item .env.example .env
+# Open .env: write your PostgreSQL password (two places) and a SESSION_SECRET. Make the secret with:
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+npm run db:check         # creates the two databases if they are missing
 npm run db:deploy
 npm run db:seed
 npm run dev              # http://localhost:3000
@@ -54,4 +57,4 @@ import, PDF export, requisition and RFQ, supplier score, demand forecast, own ro
 | [07_Testing_QA](07_Testing_QA/README.md) | Test cases, report, coverage, defects |
 | [08_Reports_Analytics](08_Reports_Analytics/README.md) | Sample reports |
 | [09_AI_Usage](09_AI_Usage/README.md) | How AI was used |
-| [10_Final_Presentation](10_Final_Presentation/README.md) | Slide outline, demo script, status |
+| [10_Final_Presentation](10_Final_Presentation/README.md) | Slides, demo script, status |

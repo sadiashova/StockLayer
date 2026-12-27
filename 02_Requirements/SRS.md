@@ -50,12 +50,14 @@ Diagrams: `04_Architecture/architecture.md`. Data model: `04_Architecture/databa
 - Quantities and costs have 4 decimals, money of a payment has 2. The database uses `Decimal`, not floating point.
 - For every product and warehouse: sum of cost layers = available + reserved stock.
 - Audit entries cannot be changed or deleted in the application.
-- Times are stored in UTC. Date filters mean whole days in Asia/Dhaka.
+- Times are stored in UTC. Date filters of reports mean whole days in Asia/Dhaka; the dashboard uses the time zone of the organization.
+- Tax is rounded once per order to 2 decimals. The rate is saved with the order.
 
 ## 6. Limits of this version
 
 - Speed under many users was **not measured**. We make no promise about response times.
 - Tested in Chromium only. There was no test with a screen reader and no automatic accessibility scan.
 - Request counters are kept in the memory of one API process.
-- Tax settings are saved, but orders and reports are without tax.
+- Tax: one rate per organization on sales and purchase orders. Costs, profit and reports are without tax. No tax return,
+  no tax-free products (D95).
 - Not built: see the rows with status "Planned" in [FRS.md](FRS.md).

@@ -1,6 +1,6 @@
 # White-box test cases (all members)
 
-WB-1 to WB-5 were first run on 2026-12-25. All cases passed again on 2026-12-27: `npm run test:cov:all` → **42 files, 465 tests**.
+WB-1 to WB-5 were first run on 2026-12-25. All cases passed again on 2026-12-27: `npm run test:cov:all` → **46 files, 491 tests**.
 Unit tests live next to the code (`apps/api/src/**/*.spec.ts`); integration tests in `apps/api/test/`.
 
 ## WB-1 Tenant middleware (brief: "missing, invalid or mismatched tenant context is rejected")

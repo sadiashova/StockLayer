@@ -256,6 +256,8 @@ Calculated, never stored: goods in transit (D88), the amount owed to a supplier 
 - `User.roleId` is `Restrict`: a role in use cannot be deleted.
 - `AuditLog.actorUserId` is `SetNull`, so audit history survives if a user row is ever removed.
 - Money is stored as `Int` BDT for plan prices and `Decimal(5,2)` for tax rates.
+- `SalesOrder` and `PurchaseOrder` save `taxRatePercent` and `taxAmount` when they are created (migration `20261227180000_order_tax`),
+  so a new rate changes no old order. The total is calculated: lines + `taxAmount` (D95).
 
 ## 4. Indexes (performance)
 

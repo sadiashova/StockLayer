@@ -15,6 +15,7 @@ Made from the Git history, `docs/PROGRESS.md` and the test reports. They are not
 
 ## 27 December 2026
 - **Done on `finish/remaining-work`:** request limits, approval of large changes, CSV export; SKU, units, goods in transit,
-  inventory reports; limits per warehouse, payments, purchase returns, stock analysis, finance reports; submission folders.
+  inventory reports; limits per warehouse, payments, purchase returns, stock analysis, finance reports; submission folders;
+  dashboard period filter, tax on orders, slides, clean install test.
 - **Tests:** see `07_Testing_QA/execution-report.md`.
-- **Open for the team:** all `[TEAM TO FILL IN]` places, push and pull request, bug board, slides, deployment.
+- **Open for the team:** all `[TEAM TO FILL IN]` places, push and pull request, online bug board, deployment. Questions: `docs/TEAM_ANSWERS.md`.

@@ -9,14 +9,15 @@ Date: 2026-12-27 · Branch: `finish/remaining-work` · Environment: Windows 11, 
 |---|---|---|---|---|---|---|---|
 | Types | `npm run typecheck` | 3 workspaces | 3 | 3 | 0 | 0 | 0 |
 | Code rules | `npm run lint` | 2 workspaces | 2 | 2 | 0 | 0 | 0 |
-| Unit (white box) | `npm test` | 292 | 292 | 292 | 0 | 0 | 0 |
-| API end-to-end (black and white box) | `npm run test:e2e` | 173 | 173 | 173 | 0 | 0 | 0 |
-| Browser (black box, desktop and phone) | `npm run test:browser` | 43 | 43 | 43 | 0 | 0 | 0 |
-| **Automated tests together** | | **508** | **508** | **508** | **0** | **0** | **0** |
+| Unit (white box) | `npm test` | 307 | 307 | 307 | 0 | 0 | 0 |
+| API end-to-end (black and white box) | `npm run test:e2e` | 184 | 184 | 184 | 0 | 0 | 0 |
+| Browser (black box, desktop and phone) | `npm run test:browser` | 47 | 47 | 47 | 0 | 0 | 0 |
+| **Automated tests together** | | **538** | **538** | **538** | **0** | **0** | **0** |
 | Brief cases BB-01 to BB-15 | [black-box-cases.md](black-box-cases.md) | 15 | 15 | 15 | 0 | 0 | 0 |
 
 Outputs of the real runs: `evidence/api-tests-2026-12-27.txt` (types, rules, unit, API), `evidence/browser-e2e-2026-12-27.txt`,
-`evidence/coverage-2026-12-27.txt`. After the browser run only unit tests and documents were added, no application code.
+`evidence/coverage-2026-12-27.txt`. All of them ran on the same final code. The browser tests ran as two halves at the same time,
+each with its own servers and its own database schema (D97).
 The production build (`npm run build`) also finished without an error.
 
 ## 2. Defect summary (details in [bug-board.md](bug-board.md))
@@ -25,24 +26,25 @@ The production build (`npm run build`) also finished without an error.
 |---|---|---|---|---|
 | Critical | 2 | 2 | 2 | 0 |
 | High | 10 | 10 | 10 | 0 |
-| Medium | 11 | 11 | 11 | 0 |
-| Low | 7 | 7 | 7 | 0 |
-| **Total** | **30** | **30** | **30** | **0** |
+| Medium | 13 | 13 | 13 | 0 |
+| Low | 8 | 8 | 8 | 0 |
+| **Total** | **33** | **33** | **33** | **0** |
 
 ## 3. Coverage summary
 
-Tool: Vitest 5.1.2 with `@vitest/coverage-v8`. Command: `npm run test:cov:all` (unit and API tests together, 465 tests).
+Tool: Vitest 5.1.2 with `@vitest/coverage-v8`. Command: `npm run test:cov:all` (unit and API tests together, 491 tests).
 
 | Measure | Target of the brief | All API code | Cost and finance engine* | Security logic* |
 |---|---|---|---|---|
-| Statements | 80%; finance and security 90% | **93.09%** | **98.74%** | **97.84%** |
-| Branches | 70% | **79.15%** | 91.04% | 93.19% |
-| Functions | – | 94.07% | 100% | 98.65% |
-| Lines | – | 95.36% | 100% | 99.68% |
+| Statements | 80%; finance and security 90% | **93.37%** | **98.86%** | **94.97%** |
+| Branches | 70% | **79.33%** | 90.3% | 86.05% |
+| Functions | – | 94.6% | 100% | 99.35% |
+| Lines | – | 95.56% | 100% | 98.37% |
 
-\* Engine = `costing.service`, `analysis`, `reorder`, `reorder-rules.service`, `payables.service`. The whole finance and
-purchasing part (8 files, with orders and reports) has 95.35% statements. Security = 16 files: login, sessions, guards,
-tenant layer, role rules, limits, subscription, approvals and audit. The groups are added up from the file table.
+\* Engine = `costing.service`, `analysis`, `reorder`, `reorder-rules.service`, `payables.service`, `supplier-account`. The whole finance and
+purchasing part (9 files, with orders and reports) has 95.27% statements. Security = 21 files: login, sessions, guards,
+tenant layer, users and role rules, limits, subscription, approvals and audit. An earlier report said 97.84% for security; that was a
+smaller group of 16 files without the login and approval services. The groups are added up from the file table.
 
 The web application has no coverage number; the browser tests check it.
 
@@ -64,11 +66,17 @@ All suites ran again at the end of each step:
 | Remaining work A (platform) | 242/242 | 139/139 | 35/35 |
 | Remaining work B (inventory) | 271/271 | 154/154 | 35 old tests in one run; 4 new ones in a second run after a wrong selector in the new test was fixed |
 | Remaining work C (purchasing, finance) | 288/288 | 173/173 | 43/43 |
-| Final run | 292/292 | 173/173 | 43/43 (run of step C) |
+| Submission folders | 292/292 | 173/173 | 43/43 (run of step C) |
+| Dashboard period and tax | 307/307 | 184/184 | 47/47 |
+| Final run (after the fixes BUG-016 to BUG-018) | 307/307 | 184/184 | 47/47 |
 
 - Every fixed defect was tested again by the test that found it or by a new one, and that test stays.
 - No test was deleted, skipped or made weaker. One old check was changed on purpose: the demo data now has 5 products
-  instead of 4, so `seed.e2e-spec.ts` expects 5.
+  instead of 4, so `seed.e2e-spec.ts` expects 5. With tax and the period filter, three more were changed on purpose:
+  a renamed field and a renamed widget with the same value, and `procurement-extra.e2e-spec.ts` switches tax off, because it checks amounts
+  of goods only (tax has its own tests in `tax.e2e-spec.ts`).
+- **Clean install test:** a fresh copy of the repository, only with the README, on an empty schema of the test database: install,
+  migrate, seed, build, start and login work. It found BUG-017 and BUG-018.
 - First runs with failures are written in `docs/PROGRESS.md`.
 
 ## 5. Known limitations and remaining risks
@@ -86,7 +94,7 @@ All suites ran again at the end of each step:
 
 ## 6. QA recommendation
 
-**Ready with known issues.** All 508 automated tests and all 15 cases of the brief pass, the coverage targets are met,
+**Ready with known issues.** All 538 automated tests and all 15 cases of the brief pass, the coverage targets are met,
 and no defect is open. The known issues are the points in section 5.
 
 This recommendation was written with the test results by the AI assistant. The sign-off belongs to a person:

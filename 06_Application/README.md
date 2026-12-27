@@ -17,7 +17,7 @@ Source code is in the repository root: `apps/api` (NestJS API), `apps/web` (Next
 | Super Admin console: organizations, suspend/reactivate, failed logins | Built |
 | Password reset, email verification, change password, account activity | Built (emails sent by SMTP when set, else printed to the API console) |
 | Approvals workflow (no self-approval), user activity and subscription usage reports | Built |
-| Dashboard with live inventory, procurement and finance widgets, shared UI kit, light/dark theme, phone layout | Built |
+| Dashboard with a period filter and live inventory, sales, procurement and finance widgets; tax on orders; shared UI kit, light/dark theme, phone layout | Built |
 | Request limits on public endpoints, approval of large stock changes, CSV export of every report | Built |
 | Branding, custom roles, widget customisation, PDF export | Only planned (`docs/OPTIONAL_FEATURES_PLAN.md`) |
 | Products, warehouses, stock ledger, adjustments, sales orders (reserve, backorder, fulfil), transfers, returns, stock counts (Member 2) | Built |
@@ -34,6 +34,9 @@ Source code is in the repository root: `apps/api` (NestJS API), `apps/web` (Next
 ## 3. First-time setup (local)
 
 ```bash
+# 0. Get the code
+git clone <repository address> && cd StockLayer
+
 # 1. Install dependencies (also generates the Prisma client)
 npm install
 
@@ -51,6 +54,12 @@ npm run db:seed
 # 5. Start API (http://localhost:4000) and web (http://localhost:3000)
 npm run dev
 ```
+
+For the production version run `npm run build`, then `npm run start:prod -w @stocklayer/api` and
+`npm run start -w @stocklayer/web` in two terminals.
+
+The installation can warn about "install scripts not covered by allowScripts". It can be ignored: the clean install test had the
+warning and everything worked. To use other ports, change `API_PORT`, `API_URL` and `WEB_ORIGIN` together in `.env`.
 
 Open http://localhost:3000. API docs (Swagger): http://localhost:4000/api/docs.
 Emails (invites, password reset, verification) are printed in the API console while `SMTP_HOST` is empty. With SMTP set (section 6.1) they are really sent.
@@ -110,8 +119,7 @@ First browser-test run only: install Chromium inside the project with
 | `WEB_ORIGIN` | API | Public web address, used in email links |
 | `SESSION_SECRET` | API | Required, 32+ random characters (validated at startup) |
 | `TRUST_PROXY` | API | Optional; default `loopback`; `loopback, uniquelocal` in Docker; never `true` |
-| `API_URL` | web | Where Next.js forwards `/api/*` (set at build time for production) |
-
+| `API_URL` | web | Where Next.js forwards `/api/*` . Read from `.env` or the environment **when the web application is built or started with `npm run dev`** |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` | API | Optional. Empty `SMTP_HOST` = emails are printed in the API console |
 
 Real values live only in `.env` (gitignored).

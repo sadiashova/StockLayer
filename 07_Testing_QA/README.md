@@ -8,7 +8,8 @@ This folder covers the whole application. Newest results: 2026-12-27. Members 2 
 | [black-box-cases.md](black-box-cases.md) | All brief black-box cases BB-01 to BB-15 plus extra platform cases, with real results |
 | [white-box-cases.md](white-box-cases.md) | White-box cases for every target in the brief, from tenant middleware to the financial engine |
 | [execution-report.md](execution-report.md) | Execution summary, defects by severity, coverage, regression, risks, QA recommendation and sign-off |
-| [bug-board.md](bug-board.md) | Defect list with all required fields (also ready to copy to GitHub Projects) |
+| [bug-board.md](bug-board.md) | Defect list with all required fields, and how to make the online board |
+| [bug-board-import.csv](bug-board-import.csv) | The same 33 defects as a table |
 | [evidence/](evidence/) | Raw outputs copied from the real runs (coverage table, test runner summaries, browser run) |
 
 ## How to run every test (from the repository root)

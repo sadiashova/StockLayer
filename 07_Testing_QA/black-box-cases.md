@@ -1,6 +1,6 @@
 # Black-box test cases (all members, after integration)
 
-Result source: real runs on 2026-12-25 and 26, all repeated on **2026-12-27** (API e2e 173/173, browser 43/43; see `evidence/`).
+Result source: real runs on 2026-12-25 and 26, all repeated on **2026-12-27** (API e2e 184/184, browser 47/47; see `evidence/`).
 "API" = `apps/api/test/…e2e-spec.ts`, "Browser" = `apps/web/e2e/…spec.ts`.
 
 ## Brief cases owned by Member 1

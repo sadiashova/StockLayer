@@ -33,6 +33,7 @@ Any route without one of these is denied (deny by default).
 | GET | `/account/activity` | Auth | Own login history and own audit actions |
 | GET | `/organization` | `org.settings.read` | Organization profile and settings |
 | PATCH | `/organization` | `org.settings.update` | Update profile and settings |
+| GET | `/organization/order-tax` | `dashboard.read` | `{ taxRatePercent }` for the order forms (D95) |
 | GET | `/users` | `users.read` | Paginated list; search, status, role, sort |
 | GET | `/users/:id` | `users.read` | One user (404 for another tenant's id) |
 | POST | `/users` | `users.manage` | Invite a user (plan limit checked, BB-09) |
@@ -49,7 +50,7 @@ Any route without one of these is denied (deny by default).
 | POST | `/subscription/change-plan` | `subscription.manage` | Upgrade now or schedule a downgrade at period end |
 | DELETE | `/subscription/pending-change` | `subscription.manage` | Cancel a scheduled downgrade |
 | GET | `/audit-logs` | `audit.read` | Filter by action, outcome, actor, entity, date range (Asia/Dhaka days) |
-| GET | `/dashboard` | `dashboard.read` | Tiles; `recentActivity` only with `audit.read` |
+| GET | `/dashboard?range&from&to` | `dashboard.read` | `range`: `today`, `7d`, `30d` (default), `month`, `custom` (with `from`, `to`, at most 366 days). Tiles; `recentActivity` and `activityCount` only with `audit.read`; `period` says which days were used (D96) |
 | GET | `/approvals/types` | `approvals.request` | Registered approval types |
 | GET | `/approvals/types/:type/options` | `approvals.request` | Choices for a request form (names and ids only) |
 | GET | `/approvals` | `approvals.request` | Approvers see all; others see their own |
@@ -130,7 +131,11 @@ All stock writes run in one transaction with row locks (document first, then pro
 | GET | `/finance/valuation` | `finance.read` | FIFO value next to WAC value per product and warehouse (BB-10) |
 | GET | `/finance/profit?from&to` | `finance.read` | Revenue, COGS (FIFO, WAC), gross profit and margin; returns subtracted |
 
-`GET /dashboard` also returns `widgets.inventory`, `widgets.procurement` and `widgets.finance` (each `null` without the read permission).
+Sales and purchase orders contain `subtotal`, `taxRatePercent`, `taxAmount` and `total`. The server calculates them when the order
+is created; a tax value from the client is not used. Supplier debts count received goods with tax; valuation and profit are without tax.
+
+`GET /dashboard` also returns `widgets.inventory`, `widgets.sales`, `widgets.procurement` and `widgets.finance` (each `null` without
+the read permission). Only `sales` and `finance` follow the period; `inventory` and `procurement` show the position now.
 
 ## Error format
 

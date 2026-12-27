@@ -518,3 +518,35 @@ Viewer/Auditor role-এ `audit.read` permission **দুইবার** ঢুক
 5. **Coverage 93% মানে কি bug নেই?** না। Code চলেছে, এটুকুই বোঝায়। তাই race test, rollback test আর browser test-ও আছে।
 6. **সবচেয়ে বড় bug কোনটা ছিল?** I-11: procurement organization id নিত request body থেকে, মানে access rule ঠিক করলেই অন্যের data-তে ঢোকার পথ খুলে যেত। এখন শুধু login session থেকে নেয়।
 7. **AI কী করেছে, আপনারা কী করেছেন?** `09_AI_Usage`-এ AI-এর কাজ লেখা আছে। নিজের অংশ নিজে লিখবেন, সত্যি যা করেছেন তাই।
+
+## Final part: dashboard date filter আর order-এর tax
+
+### কী বানানো হলো
+- **Dashboard-এ Period filter:** Today, Last 7 days, Last 30 days, This month, Custom।
+- **Order-এ tax:** Sales order আর purchase order-এ subtotal, tax, total আলাদা দেখায়।
+- **Supplier-এর পাওনা এখন tax সহ।** Cost, profit, FIFO, average সব tax ছাড়া।
+- **তিনটা bug ঠিক হয়েছে** (BUG-016, 017, 018), আর slide বানানো হয়েছে।
+
+### কীভাবে কাজ করে
+1. Period বদলালে browser `GET /dashboard?range=7d` পাঠায়। API organization-এর timezone ধরে শুরু আর শেষের দিন বের করে।
+2. শুধু sales, profit আর activity ওই দিনগুলো থেকে গোনা হয়। Stock-এর widget-এ "As of now" লেখা, কারণ stock সব সময় এখনকার।
+3. Order save করার সময় server setting থেকে tax rate নেয়। Tax = subtotal × rate, একবার round হয় 2 decimal-এ।
+4. Rate আর amount order-এর সাথে save হয়। পরে setting বদলালেও পুরোনো order বদলায় না।
+5. Purchase-এ যতটুকু মাল এসেছে, শুধু ততটুকুর দাম আর tax পাওনায় যোগ হয়।
+
+উদাহরণ: 4 pack × ৳150 = ৳600। Tax 15% = ৳90। Total ৳690।
+
+### গুরুত্বপূর্ণ file
+- `packages/shared/src/tax.ts`, `packages/shared/src/dashboard-period.ts`: হিসাবের নিয়ম, web আর API দুটোই এটা ব্যবহার করে
+- `apps/api/src/core/tax/order-tax.ts`, `apps/api/src/modules/procurement/supplier-account.ts`
+- Test: `apps/api/test/tax.e2e-spec.ts`, `apps/web/e2e/tax-dashboard.spec.ts`
+
+### Viva questions
+1. **Tax কেন profit-এ নেই?** Customer-এর কাছ থেকে নেওয়া tax আমাদের আয় না, tax office-এর টাকা। তাই ৳16,000 আর ৳16,500 একই থাকে।
+2. **Tax rate বদলালে পুরোনো order?** বদলায় না। Rate order-এর ভেতরে save করা আছে।
+3. **Browser থেকে কেউ ভুল tax পাঠালে?** Server সেটা নেয় না, নিজে হিসাব করে।
+4. **Period বদলালে stock বদলায় না কেন?** Stock মানে এখন কত আছে। পুরোনো দিনের stock দেখাতে আলাদা history table লাগত।
+5. **"Last 7 days"-এ আজ আছে?** হ্যাঁ, আজ সহ 7 দিন।
+6. **পুরোনো order-এ tax শূন্য কেন?** Tax চালু হওয়ার আগে বানানো। পরে tax বসালে পুরোনো হিসাব বদলে যেত।
+7. **এটা কি আসল VAT system?** না। একটা rate, tax-free product নেই, tax return নেই। এটা আমাদের assumption (D95)।
+8. **Clean install test কী?** নতুন folder-এ project copy করে শুধু README দেখে চালিয়েছি। তাতে দুইটা bug ধরা পড়েছে, যা নিজের computer-এ আগে বোঝা যায়নি।

@@ -14,14 +14,14 @@ Each member is the frontend and backend developer of the own modules.
 
 ## 2. Evidence in Git
 
-Author names as they are in Git, on all branches, up to `aa62e8f`:
+Author names as they are in Git, on all branches, up to `acc54c8`:
 
 | Git author | Commits | Content |
 |---|---|---|
 | `StockLayer Member 1` | 21 | Platform part (25 Dec); merges, integration and its documents (26 Dec) |
 | `Ashiqweb123` | 2 | Inventory module and its pages (`bbfdf80`, `be98541`, 25 Dec) |
 | `shuvro18` | 7 | Costing, goods receipt planning, procurement service, sample scenarios (25–26 Dec) |
-| `Sadia Zaman` | 2 | Remaining work A and B for all three areas (27 Dec) |
+| `Sadia Zaman` | 6 | Remaining work for all three areas, submission folders, dashboard period, tax, last fixes (27 Dec) |
 
 Show it yourself: `git shortlog -sn --all` and `git log --all --author="<name>"`.
 

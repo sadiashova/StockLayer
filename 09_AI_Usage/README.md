@@ -26,6 +26,7 @@ The AI worked only inside the project folder, used only the `stocklayer` and `st
 | P6 | "StockLayer: finish authentication, join all three members' work, and list what is left": read the brief and task split, optional SMTP, new branch `integration/full-project`, `--no-ff` merges, fix integration problems, tests, documents, `docs/REMAINING_WORK.md`, team messages; safety limits (no push, no history rewrite, only `stocklayer_test` may be wiped, no test weakened) | chat (summarised in `docs/INTEGRATION_CHANGES.md` and `docs/PROGRESS.md`) |
 
 | P7 | "Read docs/Remaining_Work_Prompt.md and follow it. Start with Part A.": finish the open work of all three areas, tests, documents and submission folders; never open `.env`, no real emails, no push | `docs/Remaining_Work_Prompt.md` |
+| P8 | "Read docs/Final_Finish_Prompt.md and follow it. Start with Part 1.": dashboard period, tax on orders, slides, bug table, clean install test, questions for the team | `docs/Final_Finish_Prompt.md` |
 
 Prompts of Members 2 and 3 for their own branches: `[TEAM TO FILL IN: tools and prompts, or "no AI used"]`
 
@@ -54,10 +55,12 @@ Prompts of Members 2 and 3 for their own branches: `[TEAM TO FILL IN: tools and 
 | O18 | `aa62e8f` | SKU, units, goods in transit, inventory reports, unit tests | Unit 271, API 154, browser 35 + 4 | |
 | O19 | `95c2ff5` | Limits per warehouse, payments, purchase returns, analysis, reports | Unit 288, API 173, browser 43 | |
 | O20 | Commit after `95c2ff5` | Folders 01, 02, 05, 08, 10; root README; QA documents; more tests for the cost engine | Test names in `02_Requirements` checked by a script; sample reports exported from the application; market facts read on the linked pages; unit 292 | |
+| O21 | `d972364` | Dashboard period filter; tax on sales and purchase orders | Unit 307, API 184, browser 47 | |
+| O22 | `acc54c8` and the commit after it | Three fixes (BUG-016 to BUG-018); slides, bug table, demo script, pull request text, `docs/TEAM_ANSWERS.md` | Demo script done step by step in the application; slides looked at as images; clean install in a new folder; unit 307, API 184, browser 47 | |
 
 `[TEAM TO FILL IN: the column "Human verification" above: who checked it, how, and when]`
 
-O17 to O20 were made with Claude Opus 5.6.
+O17 to O22 were made with Claude Opus 5.6.
 
 ## 4. Problems the AI made and fixed (examples)
 

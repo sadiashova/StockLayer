@@ -1,15 +1,4 @@
-
-> typecheck
-> npm run build:shared && npm run typecheck --workspaces --if-present
-
-
-> build:shared
-> npm run build -w @stocklayer/shared
-
-
-> @stocklayer/shared@0.0.1 build
-> tsc -p tsconfig.json
-
+===== types =====
 
 > @stocklayer/shared@0.0.1 typecheck
 > tsc -p tsconfig.json --noEmit
@@ -24,7 +13,8 @@
 
 Generating route types...
 ✓ Types generated successfully
-typecheck EXIT=0
+
+===== code rules =====
 
 > lint
 > npm run lint --workspaces --if-present
@@ -37,19 +27,8 @@ typecheck EXIT=0
 > @stocklayer/web@0.1.0 lint
 > eslint
 
-lint EXIT=0
 
-> test
-> npm run build:shared && npm run test -w @stocklayer/api
-
-
-> build:shared
-> npm run build -w @stocklayer/shared
-
-
-> @stocklayer/shared@0.0.1 build
-> tsc -p tsconfig.json
-
+===== unit tests =====
 
 > @stocklayer/api@0.0.1 test
 > vitest run
@@ -57,30 +36,19 @@ lint EXIT=0
 
  RUN  v5.1.2 C:/Projects/StockLayer/apps/api
 
-[Nest] 17780  - 12/27/2026, 3:48:33 AM   ERROR [Audit] Could not write audit log for "x": db down
-[Nest] 7648  - 12/27/2026, 3:48:33 AM   ERROR [AccessGuard] Route FakeController.fakeHandler has no access rule; request denied.
+[Nest] 16024  - 12/27/2026, 1:45:32 PM   ERROR [AccessGuard] Route FakeController.fakeHandler has no access rule; request denied.
+[Nest] 9724  - 12/27/2026, 1:45:32 PM   ERROR [Audit] Could not write audit log for "x": db down
 
- Test Files  29 passed (29)
-      Tests  292 passed (292)
-   Start at  03:48:29
-   Duration  11.05s (import 91%, tests 3%, transform 3%, worker 3%)
+ Test Files  32 passed (32)
+      Tests  307 passed (307)
+   Start at  13:45:27
+   Duration  10.98s (import 93%, transform 2%, tests 2%, worker 2%)
 
-    Isolate  29 workers spawned · ~611ms startup each (spawn + environment, per file)
-             at least ~1.92s faster with isolate: false — reuses workers across files instead of one per file
-
-EXIT=0
-
-> test:e2e
-> npm run build:shared && npm run test:e2e -w @stocklayer/api
+    Isolate  32 workers spawned · ~548ms startup each (spawn + environment, per file)
+             at least ~1.96s faster with isolate: false — reuses workers across files instead of one per file
 
 
-> build:shared
-> npm run build -w @stocklayer/shared
-
-
-> @stocklayer/shared@0.0.1 build
-> tsc -p tsconfig.json
-
+===== API end-to-end =====
 
 > @stocklayer/api@0.0.1 test:e2e
 > vitest run --config ./vitest.config.e2e.ts
@@ -88,7 +56,7 @@ EXIT=0
 
  RUN  v5.1.2 C:/Projects/StockLayer/apps/api
 
-[Nest] 20500  - 12/27/2026, 3:49:29 AM   ERROR [Audit] Could not write audit log for "admin.organization.reactivate": 
+[Nest] 22016  - 12/27/2026, 1:46:14 PM   ERROR [Audit] Could not write audit log for "admin.organization.reactivate": 
 Invalid `this.prisma.auditLog.create()` invocation in
 C:/Projects/StockLayer/apps/api/src/core/audit/audit.service.ts:39:34
 
@@ -97,17 +65,24 @@ C:/Projects/StockLayer/apps/api/src/core/audit/audit.service.ts:39:34
   38 try {
 → 39   await this.prisma.auditLog.create(
 Foreign key constraint violated on the constraint: `AuditLog_organizationId_fkey`
-[Nest] 19744  - 12/27/2026, 3:49:47 AM   ERROR [Mail] Could not send "Verify your StockLayer email address" to m***@org.test: SMTP server down
-[Nest] 19744  - 12/27/2026, 3:49:47 AM   ERROR [Mail] Could not send "Reset your StockLayer password" to o***@dhakatraders.test: SMTP server down
-[Nest] 19744  - 12/27/2026, 3:49:48 AM   ERROR [Mail] Could not send "You are invited to Dhaka Traders Ltd on StockLayer" to i***@dhakatraders.test: SMTP server down
+(node:26312) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:22824) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:9612) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:20036) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[Nest] 23772  - 12/27/2026, 1:46:44 PM   ERROR [Mail] Could not send "Verify your StockLayer email address" to m***@org.test: SMTP server down
+[Nest] 23772  - 12/27/2026, 1:46:44 PM   ERROR [Mail] Could not send "Reset your StockLayer password" to o***@dhakatraders.test: SMTP server down
+[Nest] 23772  - 12/27/2026, 1:46:44 PM   ERROR [Mail] Could not send "You are invited to Dhaka Traders Ltd on StockLayer" to i***@dhakatraders.test: SMTP server down
 
- Test Files  13 passed (13)
-      Tests  173 passed (173)
-   Start at  03:48:47
-   Duration  64.33s (tests 63%, import 34%, transform 2%)
+ Test Files  14 passed (14)
+      Tests  184 passed (184)
+   Start at  13:45:54
+   Duration  55.02s (tests 66%, import 32%, transform 2%)
 
-     Import  146 modules were evaluated 1490 times · 43.31s total, 34% of tracked time
-             ~10.47s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+     Import  152 modules were evaluated 1675 times · 37.36s total, 32% of tracked time
+             ~9.29s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
              learn more: https://vitest.dev/guide/improving-performance#test-isolation
 
-EXIT=0

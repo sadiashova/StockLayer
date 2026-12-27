@@ -10,7 +10,7 @@ API end-to-end in `apps/api/test/`, unit tests (`*.spec.ts`) in `apps/api/src/`,
 | ID | Requirement | Feature | Test | Status |
 |---|---|---|---|---|
 | FR-A01 | A new organization registers with name, owner, business type and settings; a used email is refused | `/register` | `auth.e2e-spec.ts` BB-01, BB-02 | Built |
-| FR-A02 | Settings: currency, time zone, date format, tax, default unit | `/settings` | `users.e2e-spec.ts` "organization settings: validation errors are per field" | Partly: tax is saved, not used in orders |
+| FR-A02 | Settings: currency, time zone, date format, tax, default unit | `/settings` | `users.e2e-spec.ts` "organization settings: validation errors are per field"; `tax.e2e-spec.ts` | Built (one tax rate per organization) |
 | FR-A03 | Own logo and colour | – | – | Planned (1) |
 | FR-A04 | Compare plans with their limits | `/subscription` | `limits-audit.spec.ts` web "subscription page shows usage against limits and the plan comparison" | Built |
 | FR-A05 | 14-day trial, reminder, then read-only until (demo) payment | Banner, `/subscription` | `phase6.e2e-spec.ts` "an ended trial becomes read-only" | Built (demo payment) |
@@ -107,7 +107,7 @@ API end-to-end in `apps/api/test/`, unit tests (`*.spec.ts`) in `apps/api/src/`,
 
 | ID | Requirement | Feature | Test | Status |
 |---|---|---|---|---|
-| FR-H01 | Dashboard with live numbers, by permission | `/dashboard` | `dashboard.e2e-spec.ts`; `dashboard-ui.spec.ts` web | Partly: no date filter on the dashboard; the reports have one |
+| FR-H01 | Dashboard with live numbers, by permission | `/dashboard` | `dashboard.e2e-spec.ts`; `dashboard-ui.spec.ts` web; `tax-dashboard.spec.ts` web | Built, with a period filter |
 | FR-H02 | Inventory, sales and expiry reports | `/inventory/reports` | `inventory-extra.e2e-spec.ts` "sales: by product" | Built |
 | FR-H03 | Purchase, supplier, low-stock, aging, dead-stock, financial and profit reports | `/procurement/reports` | `procurement-extra.e2e-spec.ts`; `procurement-extra.spec.ts` web | Built |
 | FR-H04 | User activity and subscription usage | `/reports` | `phase6.e2e-spec.ts` "user activity report" | Built |

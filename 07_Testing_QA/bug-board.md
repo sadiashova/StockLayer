@@ -2,12 +2,13 @@
 
 Workflow: Open → In Progress → Fixed → Ready for QA → Retesting → Closed.
 These are the real defects found while building and testing. Every one is **Closed**, and the test that found it (or a
-test added for it) stays in the regression suite. The board can be copied card by card to GitHub Projects.
+test added for it) stays in the regression suite. All of them are in [bug-board-import.csv](bug-board-import.csv). How to make the online board: [last section](#how-to-make-the-online-board).
 
 Board link: `[TEAM TO FILL IN: link to the GitHub Projects or Trello board]`
 
-Summary: 30 defects. Critical 2 · High 10 · Medium 11 · Low 7. Open 0.
+Summary: 33 defects. Critical 2 · High 10 · Medium 13 · Low 8. Open 0.
 Platform phases: BUG-001 to BUG-010. Integration: I-1 to I-15. Remaining work: BUG-011 to BUG-015.
+Final check: BUG-016 to BUG-018.
 
 | ID | Title | Severity | Priority | Status | Found in | Fixed in commit |
 |---|---|---|---|---|---|---|
@@ -136,6 +137,9 @@ Details and how each was confirmed: `docs/INTEGRATION_CHANGES.md` section 2. All
 | BUG-013 | Editing a product switched off its expiry and batch tracking | **High** | High | Closed | Part B | aa62e8f |
 | BUG-014 | The last part of a decimal quantity could not be received | Medium | Medium | Closed | Part C | 95c2ff5 |
 | BUG-015 | New browser tests depended on the order of the test files | Low | Low | Closed | Part C | 95c2ff5 |
+| BUG-016 | The reason for a refused order was above the visible part of the form | Medium | Medium | Closed | Demo check | acc54c8 |
+| BUG-017 | The seed ignored the schema in the database address | Low | Low | Closed | Clean install test | acc54c8 |
+| BUG-018 | The web server ignored `API_URL` in `.env` | Medium | Medium | Closed | Clean install test | acc54c8 |
 
 ### BUG-011: Automated tests could send real emails
 - **Description**: tests read the same `.env` as the application. With real SMTP values there, tests could reach the real mail server.
@@ -172,3 +176,40 @@ Details and how each was confirmed: `docs/INTEGRATION_CHANGES.md` section 2. All
 - **Expected**: the same result. **Actual**: 2 checks failed only in the full run.
 - **Severity / priority**: Low / Low (test, not product). **Owner**: Member 3. **Evidence**: `evidence/browser-e2e-2026-12-27.txt` (run after the fix).
 - **Fix**: the tests use data that no other file changes. **Retest**: 43/43 in the full run. **Status**: Closed.
+
+### BUG-016: The reason for a refused order was above the visible part of the form
+- **Description**: the error message was at the top of the form. With items and totals the form is long, so after "Create order" the user saw no reaction. The purchase order form had the same problem.
+- **Steps**: Sales → New order → 60 rice when 50 are available → Create order, in a normal laptop window.
+- **Expected**: the reason is visible. **Actual**: it was scrolled out of view.
+- **Severity / priority**: Medium / Medium. **Owner**: Member 2 (sales), Member 3 (purchase orders). **Evidence**: browser test in `integration.spec.ts`, which now also checks that the message is in the visible area.
+- **Fix**: the message stands directly above the buttons. **Retest**: browser tests pass. **Status**: Closed.
+
+### BUG-017: The seed ignored the schema in the database address
+- **Description**: `npm run db:seed` always wrote to the schema `public`, also when `DATABASE_URL` ends in `?schema=other`. The migrations and the API used the right schema.
+- **Steps**: set `?schema=clean_install` → `npm run db:deploy` → `npm run db:seed`.
+- **Expected**: demo data in `clean_install`. **Actual**: the seed went to `public` and stopped with "table does not exist".
+- **Severity / priority**: Low / Low (the documented address uses `public`). **Owner**: Member 1. **Evidence**: clean install test, `docs/PROGRESS.md`.
+- **Fix**: the seed uses the same database adapter as the API. **Retest**: seed into the empty schema worked. **Status**: Closed.
+
+### BUG-018: The web server ignored `API_URL` in `.env`
+- **Description**: `.env.example` has `API_URL`, but the web application did not read that file. It always used port 4000.
+- **Steps**: set `API_PORT=4200` and `API_URL="http://localhost:4200"` → build → start → log in.
+- **Expected**: login works. **Actual**: the web server called port 4000 and login failed.
+- **Severity / priority**: Medium / Medium (only with a changed port). **Owner**: Member 1. **Evidence**: clean install test, `docs/PROGRESS.md`.
+- **Fix**: `next.config.ts` takes this one value from `.env`, and no other value. **Retest**: login in the clean copy on ports 4200 and 3200 worked. **Status**: Closed.
+
+## How to make the online board
+
+GitHub documents no CSV import for Projects, so the cards are made by hand. The CSV has the text to copy.
+
+1. GitHub → your profile → **Projects** → **New project** → **Table**. Name: `StockLayer bugs`.
+2. In the table click **+** next to the last column → **New field** → *Single select*. Make two fields:
+   `Severity` (Critical, High, Medium, Low) and `Bug status` (Open, In Progress, Fixed, Ready for QA, Retesting, Closed).
+3. Open `bug-board-import.csv` in Excel (Data → From Text/CSV, encoding UTF-8).
+4. In the bottom row of the table (**Add item**) paste one title and press Enter. This makes a draft card.
+   Do this for every row; the ID is part of the title.
+5. Open a card and paste the text of the column `description`. Do at least the 2 critical and 10 high ones.
+6. Set `Severity` and `Bug status`. You can copy one cell and paste it into several selected cells of the same column.
+7. **View → New view → Board**, and set the columns to `Bug status`.
+8. Settings of the project → visibility: the teacher must be able to open it. Try the link in a private window.
+9. Write the link in `docs/TEAM_ANSWERS.md`, question 2.5.
