@@ -270,7 +270,6 @@ function CreateSalesOrderDialog({
   return (
     <Dialog open onClose={onClose} title="New sales order">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
-        {error && <Alert tone="danger">{error}</Alert>}
         <SelectField
           label="Warehouse"
           value={warehouseId}
@@ -325,6 +324,8 @@ function CreateSalesOrderDialog({
           checked={allowBackorder}
           onChange={(e) => setAllowBackorder(e.target.checked)}
         />
+        {/* Next to the button: at the top of a long form the message would be out of view. */}
+        {error && <Alert tone="danger">{error}</Alert>}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={busy}>Create order</Button>

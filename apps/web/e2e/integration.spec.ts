@@ -86,6 +86,7 @@ test.describe("Integration: full chain in the browser", () => {
     await create.getByLabel("Unit price").fill("200");
     await create.getByRole("button", { name: "Create order" }).click();
     await expect(create.getByText(/can be reserved, 500 ordered/)).toBeVisible();
+    await expect(create.getByText(/can be reserved, 500 ordered/)).toBeInViewport();
     await create.getByLabel("Allow backorder").check();
     await create.getByRole("button", { name: "Create order" }).click();
     await expect(create).toBeHidden();

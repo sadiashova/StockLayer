@@ -1,7 +1,7 @@
 // Seed script: `npm run db:seed` (from the repo root).
 // Safe to run many times; it never deletes data.
 import { config } from 'dotenv';
-import { PrismaPg } from '@prisma/adapter-pg';
+import { createPgAdapter } from '../src/core/prisma/pg-adapter.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { DEMO_ORGS, DEMO_PASSWORD, DEMO_SUPER_ADMIN, seedDemo } from '../src/modules/platform/onboarding/seed-demo.js';
 import { seedInventoryDemo } from '../src/modules/inventory/demo/seed-inventory-demo.js';
@@ -11,7 +11,7 @@ config({ path: '../../.env', quiet: true });
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error('DATABASE_URL is not set (check the root .env file).');
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
+const prisma = new PrismaClient({ adapter: createPgAdapter(url) });
 
 try {
   const summary = await seedDemo(prisma);

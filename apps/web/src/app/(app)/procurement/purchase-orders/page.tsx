@@ -251,7 +251,6 @@ function CreatePoDialog({
   return (
     <Dialog open onClose={onClose} title="New purchase order">
       <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" noValidate>
-        {error && <Alert tone="danger">{error}</Alert>}
         {suppliers.data && suppliers.data.items.length === 0 && (
           <Alert tone="info">No suppliers yet. Add one on the Suppliers tab first.</Alert>
         )}
@@ -303,6 +302,8 @@ function CreatePoDialog({
           <TextField label="Expected delivery (optional)" type="date" value={expectedAt} onChange={(e) => setExpectedAt(e.target.value)} />
           <TextField label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
+        {/* Next to the button: at the top of a long form the message would be out of view. */}
+        {error && <Alert tone="danger">{error}</Alert>}
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" loading={busy}>Save draft</Button>
